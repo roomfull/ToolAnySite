@@ -10,7 +10,8 @@
  *    zero browser launch) with `view.fields` slimming.
  */
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -162,6 +163,30 @@ function startMockIntranetServer(): Promise<{ server: Server; port: number }> {
       const port = typeof address === "object" && address ? address.port : 0;
       resolve({ server, port });
     });
+  });
+}
+
+function runPythonWithStdin(
+  pyCmd: string,
+  scriptPath: string,
+  stdinJson: string,
+  env: NodeJS.ProcessEnv,
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(pyCmd, [scriptPath], { env, stdio: ["pipe", "pipe", "pipe"] });
+    const outChunks: Buffer[] = [];
+    const errChunks: Buffer[] = [];
+    child.stdout.on("data", (c: Buffer) => outChunks.push(c));
+    child.stderr.on("data", (c: Buffer) => errChunks.push(c));
+    child.on("error", reject);
+    child.on("close", (code) => {
+      const stdout = Buffer.concat(outChunks).toString("utf8");
+      const stderr = Buffer.concat(errChunks).toString("utf8");
+      if (code !== 0) reject(new Error(`hub.py exited ${code}: ${stderr || stdout}`));
+      else resolve(stdout);
+    });
+    child.stdin.write(stdinJson);
+    child.stdin.end();
   });
 }
 
@@ -327,6 +352,80 @@ async function run() {
     assert.equal(batchReply.results[0]?.tier, 1);
     assert.equal(batchReply.results[1]?.tier, 1);
     console.log(`   Cross-system call_batch (MES + ERP) succeeded in ${batchMs}ms over plain HTTP Tier 1!`);
+
+    console.log("7. Exporting self-contained Library Skill ZIP (pack-skill) & testing scripts/hub.py runtime...");
+    const { packLibrarySkill } = await import("../src/pack-skill.js");
+    const outZip = join(tempRoot, "intranet-library.zip");
+    const unpackRoot = join(tempRoot, "unpacked");
+    const packed = packLibrarySkill({
+      name: "intranet-library",
+      outZip,
+      outDir: unpackRoot,
+    });
+    assert.equal(packed.ok, true);
+    assert.equal(packed.siteCount, 2);
+    assert.equal(existsSync(outZip), true, "Exported Skill ZIP must exist");
+    const zipRaw = readFileSync(outZip);
+    assert.equal(zipRaw.includes(Buffer.from(SSO_COOKIE_SECRET)), false, "ZIP archive must contain zero plaintext SSO secrets");
+    console.log(`   Packed intranet-library.zip (${packed.zipBytes} bytes, ${packed.siteCount} sites, ${packed.operationCount} ops)`);
+
+    // Simulate pfm_jiuwen `run_skill_script` execution: JSON via stdin + PFM_TOOL_CONTEXT_AUTH_ORIGIN_HEADERS + PFM_SKILL_ARTIFACT_DIR
+    const artifactDir = join(tempRoot, "pfm-artifacts");
+    mkdirSync(artifactDir, { recursive: true });
+    const hubPy = join(unpackRoot, "intranet-library", "scripts", "hub.py");
+    const originAuthEnv = JSON.stringify({
+      [baseUrl]: { Cookie: `${SSO_COOKIE_NAME}=${SSO_COOKIE_SECRET}` },
+    });
+
+    const pyCmd = process.platform === "win32" ? "python" : "python3";
+    const pyEnv = {
+      ...process.env,
+      PYTHONUTF8: "1",
+      NO_PROXY: "127.0.0.1,localhost",
+      no_proxy: "127.0.0.1,localhost",
+      PFM_TOOL_CONTEXT_AUTH_ORIGIN_HEADERS: originAuthEnv,
+      PFM_SKILL_ARTIFACT_DIR: artifactDir,
+    };
+    const pyCallStdout = await runPythonWithStdin(
+      pyCmd,
+      hubPy,
+      JSON.stringify({
+        action: "call",
+        site: "mes-demo",
+        op: "queryOrders",
+        args: { line: "A1" },
+        fields: ["orderId", "product", "qty"],
+      }),
+      pyEnv,
+    );
+    const pyCallRes = JSON.parse(pyCallStdout) as { ok: boolean; tableArtifact?: boolean; data?: unknown };
+    assert.equal(pyCallRes.ok, true, `Exported Skill scripts/hub.py single call failed: ${pyCallStdout}`);
+    assert.equal(pyCallRes.tableArtifact, true, "PFM table artifact result.json must be generated");
+    const tableArtifact = JSON.parse(readFileSync(join(artifactDir, "result.json"), "utf8")) as {
+      schemaVersion: number;
+      kind: string;
+      rows: Array<Record<string, unknown>>;
+    };
+    assert.equal(tableArtifact.schemaVersion, 1);
+    assert.equal(tableArtifact.kind, "table");
+    assert.deepEqual(tableArtifact.rows, [{ orderId: "MO-2026-101", product: "OpticalModule-800G", qty: 1200 }]);
+
+    const pyBatchStdout = await runPythonWithStdin(
+      pyCmd,
+      hubPy,
+      JSON.stringify({
+        action: "batch",
+        items: [
+          { id: "mes", site: "mes-demo", op: "queryOrders", args: { line: "B2" } },
+          { id: "erp", site: "erp-demo", op: "getStock", args: { sku: "SwitchBoard-X1" } },
+        ],
+      }),
+      { ...pyEnv, PFM_SKILL_ARTIFACT_DIR: "" },
+    );
+    const pyBatchRes = JSON.parse(pyBatchStdout) as { ok: boolean; results: Array<{ id: string; ok: boolean }> };
+    assert.equal(pyBatchRes.ok, true, `Exported Skill scripts/hub.py batch call failed: ${pyBatchStdout}`);
+    console.log("   Verified exported Skill ZIP scripts/hub.py (pfm_jiuwen stdin JSON + origin SSO Cookie + table result.json + batch)!");
+
     console.log("\nALL E2E INTRANET CHECKS PASSED!");
   } finally {
     await closeBrowser();

@@ -270,6 +270,14 @@ export const HELP: Readonly<Record<string, string>> = {
   Exports a locally learned site spec after stripping and scanning live credentials, and writes it
   directly into the repository's shared sites/<site>.json directory so teammates and MCP runtimes
   can call it immediately without re-learning.`,
+  "pack-skill": `tool-anysite pack-skill [--name intranet-library] [--out dist/intranet-library.zip] [--dir <folder>] [--sites a,b] [--force]
+  Packs all (or --sites selected) learned intranet sites into ONE self-contained, progressive-disclosure
+  Library Skill ZIP (<name>.zip) ready to upload directly into pfm_jiuwen Skill Center or drop into
+  JiuwenSwarm skills/. Contains:
+    - <name>/SKILL.md                     (compact O(1) master catalog & usage protocol)
+    - <name>/references/systems/<site>.md (per-system signature docs loaded on demand via read_file)
+    - <name>/references/specs/<site>.json (sanitized HTTP recipes, zero plaintext cookies)
+    - <name>/scripts/hub.py               (zero-dependency Python 3 Tier-1 HTTP & batch runner)`,
   mcp: `tool-anysite mcp [--allow-writes] [--sites a,b] [--wait <duration>] [--print-config [--pin]] [--no-learn]
   Serves list_sites, find_sites, list_operations, call_operation, call_batch, get_result, get_job, site_status, login and learn_site over
   stdio MCP, and call_write_operation with --allow-writes. list_operations and call_operation pull a
@@ -374,6 +382,7 @@ export const usage = (version: string) =>
   tool-anysite capture <url> [--steps ...] [--example k=v] [--outline]
   tool-anysite add <site> <op> --trigger <url-template> --example k=v [--example2 k=v] [--pick a,b]
   tool-anysite verify [site ...] | promote <site> | export <site>
+  tool-anysite pack-skill [--name intranet-library] [--out dist/intranet-library.zip] [--dir <folder>]
   tool-anysite call <site> <op> [k=v ...] [--fields a,b] [--max-tier 1] [--allow-writes]
   tool-anysite batch [--input <file> | -] [--concurrency 1..4] [--max-tier 1]
   tool-anysite sites | ops <site> [--schema] | context "<query>" | status [site] | heal <site> <op>

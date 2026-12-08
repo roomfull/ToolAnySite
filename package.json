@@ -39,6 +39,7 @@
     "mcp": "tsx src/cli.ts mcp",
     "serve": "tsx src/cli.ts serve",
     "promote": "tsx scripts/promote-site.ts",
+    "pack:skill": "tsx src/cli.ts pack-skill",
     "demo:e2e": "tsx examples/intranet-demo-e2e.ts"
   },
   "dependencies": {

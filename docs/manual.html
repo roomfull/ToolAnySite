@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ToolAnySite 底层原理与完整使用说明书</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #f8fafc;
+      --content: #f1f5f9;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --card-border: #e2e8f0;
+      --foreground: #0f172a;
+      --muted-foreground: #475569;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --success: #16a34a;
+      --warning: #d97706;
+      --error: #dc2626;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0b1120;
+        --content: #111827;
+        --card: #1e293b;
+        --border: #334155;
+        --card-border: #283548;
+        --foreground: #f1f5f9;
+        --muted-foreground: #94a3b8;
+        --primary: #3b82f6;
+        --primary-foreground: #ffffff;
+        --success: #22c55e;
+        --warning: #f59e0b;
+        --error: #ef4444;
+      }
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--background);
+      color: var(--foreground);
+      margin: 0;
+      padding: 0;
+    }
+    @keyframes pulseDash {
+      to { stroke-dashoffset: -24; }
+    }
+    .flow-anim {
+      stroke-dasharray: 7 5;
+      animation: pulseDash 1.1s linear infinite;
+    }
+    .chapter-hidden {
+      display: none !important;
+    }
+    pre {
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    button {
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-5 space-y-6">
+
+    <!-- ================= HERO HEADER ================= -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="space-y-1 min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2.5 py-0.5 rounded text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">
+              ToolAnySite v0.1.0
+            </span>
+            <span class="px-2 py-0.5 rounded text-xs font-mono border border-[var(--border)] text-[var(--muted-foreground)]">
+              D:\myproject\ToolAnySite
+            </span>
+            <span class="px-2 py-0.5 rounded text-xs font-medium border border-[var(--border)] text-[var(--success)]">
+              纯内网 Local-Only · 默认弹窗统一 SSO · 零膨胀架构
+            </span>
+          </div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight">
+            ToolAnySite 底层架构原理与完整实操说明书
+          </h1>
+          <p class="text-sm text-[var(--muted-foreground)]">
+            一次性用真实浏览器把不愿做改造的内网网页系统“扒”成声明式接口配方，一键导出为<strong class="text-[var(--foreground)]">「分层大图书馆 Skill ZIP」</strong>或<strong class="text-[var(--foreground)]">「固定元工具 MCP」</strong>，实现百毫秒级纯 HTTP 直连与跨系统无嵌套串联。
+          </p>
+        </div>
+      </div>
+
+      <!-- Key Metrics Strip -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-[var(--card-border)]">
+        <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--card-border)]">
+          <div class="text-xs text-[var(--muted-foreground)]">运行期单次查询耗时</div>
+          <div class="text-base font-bold font-mono text-[var(--success)] mt-0.5">~5–50 ms</div>
+          <div class="text-xs text-[var(--muted-foreground)]">纯 HTTP 直发 (对比浏览器 15s+)</div>
+        </div>
+        <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--card-border)]">
+          <div class="text-xs text-[var(--muted-foreground)]">工具/上下文膨胀复杂度</div>
+          <div class="text-base font-bold font-mono text-[var(--primary)] mt-0.5">O(1) 恒定</div>
+          <div class="text-xs text-[var(--muted-foreground)]">接 2 个或 200 个系统体积恒定</div>
+        </div>
+        <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--card-border)]">
+          <div class="text-xs text-[var(--muted-foreground)]">导出大图书馆 Skill 包体积</div>
+          <div class="text-base font-bold font-mono text-[var(--foreground)] mt-0.5">~15–60 KB</div>
+          <div class="text-xs text-[var(--muted-foreground)]">纯 Python 标准库 · 零第三方依赖</div>
+        </div>
+        <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--card-border)]">
+          <div class="text-xs text-[var(--muted-foreground)]">配方内明文密码 / Cookie</div>
+          <div class="text-base font-bold font-mono text-[var(--success)] mt-0.5">0 残留</div>
+          <div class="text-xs text-[var(--muted-foreground)]">符号引用分离 + 导出自动扫密</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- ================= STICKY CHAPTER NAVIGATION ================= -->
+    <nav class="sticky top-0 z-20 bg-[var(--background)] py-2 border-b border-[var(--border)] flex items-center justify-between gap-2 overflow-x-auto whitespace-nowrap">
+      <div class="flex items-center gap-1.5" id="chapter-nav">
+        <button data-target="all" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">
+          全部展开通读
+        </button>
+        <button data-target="ch1" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">
+          1. 核心原理 (怎么扒/怎么省)
+        </button>
+        <button data-target="ch2" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">
+          2. 整体架构与双导出形态
+        </button>
+        <button data-target="ch3" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">
+          3. 大图书馆 Skill ZIP 解剖
+        </button>
+        <button data-target="ch4" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">
+          4. 从 0 到 1 扒站与打包 SOP
+        </button>
+        <button data-target="ch5" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">
+          5. 平台接入与跨系统业务 Skill
+        </button>
+        <button data-target="ch6" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">
+          6. 常见排障手册
+        </button>
+      </div>
+    </nav>
+
+    <!-- ================= CHAPTER 1: CORE PRINCIPLES ================= -->
+    <section id="ch1" class="chapter-sec bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-5">
+      <div class="border-b border-[var(--card-border)] pb-3">
+        <span class="text-xs font-mono uppercase text-[var(--primary)] font-semibold">Chapter 01 · Core Principles</span>
+        <h2 class="text-lg font-bold mt-0.5">一、 底层核心原理：为什么不用每次跑 Playwright，也不会把上下文撑爆？</h2>
+      </div>
+
+      <!-- Principle 1: Why & Differential Learning SVG -->
+      <div class="space-y-3">
+        <h3 class="text-sm font-bold text-[var(--foreground)]">1.1 双样本流量差分学习（Differential Traffic Learning）—— 不用导 HAR、不用大模型猜接口</h3>
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+          绝大多数内网 Web 系统（Vue / React / JSP / 老后台）虽然页面复杂，但浏览器渲染数据靠的都是底层的一两个 <code class="px-1.5 py-0.5 rounded bg-[var(--content)] text-xs font-mono">XHR / Fetch</code> JSON 请求。ToolAnySite 只需要在<strong>开发期开一次真实浏览器</strong>，用两组不同参数（如 <code class="px-1.5 py-0.5 rounded bg-[var(--content)] text-xs font-mono">line=A1</code> 和 <code class="px-1.5 py-0.5 rounded bg-[var(--content)] text-xs font-mono">line=B2</code>）加载页面，确定性算法会自动完成以下四步提纯：
+        </p>
+
+        <!-- Illustrated SVG 1: Differential Learning -->
+        <div class="w-full overflow-x-auto bg-[var(--content)] border border-[var(--card-border)] rounded-lg p-3">
+          <svg viewBox="0 0 820 225" class="w-full h-auto block min-w-[680px]" role="img" aria-label="双样本流量差分原理图">
+            <defs>
+              <marker id="arr1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" style="fill: var(--primary);" />
+              </marker>
+            </defs>
+
+            <!-- Box 1: Run 1 & Run 2 -->
+            <rect x="12" y="18" width="215" height="86" rx="8" style="fill: var(--card); stroke: var(--border); stroke-width: 1.4;" />
+            <text x="24" y="39" font-size="13" font-weight="700" style="fill: var(--foreground);">样本 1: 打开页面 (line=A1)</text>
+            <text x="24" y="59" font-size="12" font-family="monospace" style="fill: var(--primary);">POST /api/orders {"line":"A1"}</text>
+            <text x="24" y="77" font-size="12" font-family="monospace" style="fill: var(--muted-foreground);">Cookie: INTRA_SSO=9f8a...; XSRF=k1</text>
+            <text x="24" y="93" font-size="12" style="fill: var(--muted-foreground);">过滤掉 78 个 JS/CSS/埋点噪音请求</text>
+
+            <rect x="12" y="120" width="215" height="86" rx="8" style="fill: var(--card); stroke: var(--border); stroke-width: 1.4;" />
+            <text x="24" y="141" font-size="13" font-weight="700" style="fill: var(--foreground);">样本 2: 打开页面 (line=B2)</text>
+            <text x="24" y="161" font-size="12" font-family="monospace" style="fill: var(--primary);">POST /api/orders {"line":"B2"}</text>
+            <text x="24" y="179" font-size="12" font-family="monospace" style="fill: var(--muted-foreground);">Cookie: INTRA_SSO=9f8a...; XSRF=k1</text>
+            <text x="24" y="195" font-size="12" style="fill: var(--muted-foreground);">验证返回数据确实随参数发生变化</text>
+
+            <!-- Arrows to Diff Engine -->
+            <path d="M 227 62 C 255 62, 255 100, 282 105" fill="none" class="flow-anim" style="stroke: var(--primary); stroke-width: 2;" marker-end="url(#arr1)" />
+            <path d="M 227 162 C 255 162, 255 122, 282 117" fill="none" class="flow-anim" style="stroke: var(--primary); stroke-width: 2;" marker-end="url(#arr1)" />
+
+            <!-- Box 2: Diff & Sanitize Engine -->
+            <rect x="288" y="34" width="232" height="156" rx="9" style="fill: var(--card); stroke: var(--primary); stroke-width: 1.8;" />
+            <text x="404" y="57" text-anchor="middle" font-size="13" font-weight="700" style="fill: var(--primary);">确定性字节差分与脱敏引擎</text>
+            <line x1="302" y1="68" x2="506" y2="68" style="stroke: var(--card-border); stroke-width: 1;" />
+            <text x="304" y="89" font-size="12" style="fill: var(--foreground);">① 变化字节 → 挖成参数槽位</text>
+            <text x="316" y="106" font-size="12" font-family="monospace" style="fill: var(--muted-foreground);">at: ["json:/line"], param: "line"</text>
+            <text x="304" y="128" font-size="12" style="fill: var(--foreground);">② 认证头/Cookie → 转抽象符号引用</text>
+            <text x="316" y="145" font-size="12" font-family="monospace" style="fill: var(--success);">ref: "cookie:XSRF" (零明文落盘!)</text>
+            <text x="304" y="167" font-size="12" style="fill: var(--foreground);">③ 200KB 脏响应 → 锁定瘦身路径</text>
+            <text x="316" y="182" font-size="12" font-family="monospace" style="fill: var(--muted-foreground);">extract + pick 核心业务列</text>
+
+            <!-- Arrow to Output Spec -->
+            <path d="M 520 112 L 566 112" fill="none" class="flow-anim" style="stroke: var(--primary); stroke-width: 2.2;" marker-end="url(#arr1)" />
+
+            <!-- Box 3: Clean Reusable JSON Spec -->
+            <rect x="572" y="24" width="236" height="176" rx="9" style="fill: var(--card); stroke: var(--success); stroke-width: 1.8;" />
+            <text x="588" y="46" font-size="13" font-weight="700" style="fill: var(--success);">产出: sites/mes.json (永久复用)</text>
+            <text x="588" y="68" font-size="12" style="fill: var(--foreground);">• 纯声明式 JSON 配方 (~2KB)</text>
+            <text x="588" y="88" font-size="12" style="fill: var(--foreground);">• 不含任何个人密码或 Cookie 值</text>
+            <text x="588" y="108" font-size="12" style="fill: var(--foreground);">• 安全提交 Git 供全团队共享</text>
+            <line x1="588" y1="120" x2="792" y2="120" style="stroke: var(--card-border); stroke-width: 1;" />
+            <text x="588" y="142" font-size="12" font-weight="700" style="fill: var(--primary);">运行期调用 (Tier 1 纯 HTTP)：</text>
+            <text x="588" y="162" font-size="12" style="fill: var(--muted-foreground);">直接填槽发 HTTP 请求，耗时 ~6ms</text>
+            <text x="588" y="182" font-size="12" style="fill: var(--muted-foreground);">自动挂载当前调用人自己的 SSO 会话</text>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Principle 2: Anti-Bloat & SSO Separation -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+        <div class="p-4 rounded-lg bg-[var(--content)] border border-[var(--card-border)] space-y-2">
+          <h4 class="text-sm font-bold text-[var(--foreground)]">1.2 为什么传统“一站一 MCP”必崩，而大图书馆永不膨胀？</h4>
+          <ul class="text-xs text-[var(--muted-foreground)] space-y-1.5 list-disc pl-4 leading-relaxed">
+            <li><strong class="text-[var(--foreground)]">传统做法的死穴</strong>：每扒一个内网系统就生成 10 个具名 MCP Tool；扒 50 个系统就是 500 个 Tool Schema，每次对话还没开始先烧掉 <code class="font-mono">50,000+ Tokens</code>，模型注意力严重退化且平台后台要维护几百条资源绑定。</li>
+            <li><strong class="text-[var(--foreground)]">大图书馆 Skill ZIP 模式</strong>：外层 <code class="font-mono">SKILL.md</code> 只放一张几十行的“馆藏系统总表”；50 个系统的详细参数说明书分别躺在 <code class="font-mono">references/systems/&lt;site&gt;.md</code> 里不占上下文，模型用到哪个系统才按需 <code class="font-mono">read_file</code> 读哪一页，统一调 <code class="font-mono">scripts/hub.py</code> 执行！</li>
+            <li><strong class="text-[var(--foreground)]">固定元工具 MCP 模式</strong>：即使以 MCP 方式挂载，对外也永远只暴露固定的元工具（<code class="font-mono">find_sites</code> / <code class="font-mono">list_operations</code> / <code class="font-mono">call_operation</code> / <code class="font-mono">call_batch</code>），工具数量恒为常量。</li>
+          </ul>
+        </div>
+
+        <div class="p-4 rounded-lg bg-[var(--content)] border border-[var(--card-border)] space-y-2">
+          <h4 class="text-sm font-bold text-[var(--foreground)]">1.3 “统一内网 SSO”在开发期与运行期分别怎么工作？</h4>
+          <ul class="text-xs text-[var(--muted-foreground)] space-y-1.5 list-disc pl-4 leading-relaxed">
+            <li><strong class="text-[var(--foreground)]">开发扒站期（默认弹窗登录）</strong>：执行 <code class="font-mono">login</code> 时直接拉起本机持久化真实浏览器窗口（Profile 存于 <code class="font-mono">.runtime/home</code>）。你登录一次公司统一 SSO 后关窗，加密会话自动保存；后续扒第 2、第 3 个同 SSO 内网系统时开窗自动带票换取子系统局部 <code class="font-mono">JSESSIONID</code>。</li>
+            <li><strong class="text-[var(--foreground)]">线上运行期（多用户自动隔离）</strong>：导出的 <code class="font-mono">intranet-library.zip</code> 上传到 <code class="font-mono">pfm_jiuwen</code> 后，平台执行 <code class="font-mono">run_skill_script("scripts/hub.py")</code> 时会自动把<strong>当前提问用户的请求级 SSO Cookie</strong> 按 <code class="font-mono">context-cookie.domains</code> 白名单精确注入目标域名请求中，千人千面、绝不串号！</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CHAPTER 2: OVERALL ARCHITECTURE ================= -->
+    <section id="ch2" class="chapter-sec bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-5">
+      <div class="border-b border-[var(--card-border)] pb-3">
+        <span class="text-xs font-mono uppercase text-[var(--primary)] font-semibold">Chapter 02 · Architecture & Roles</span>
+        <h2 class="text-lg font-bold mt-0.5">二、 整体架构：工厂仓库、大图书馆 Skill ZIP 与业务方 Skill 的关系</h2>
+      </div>
+
+      <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">
+        很多同学容易把“扒站工具本身”和“给线上用的产物”混为一谈。请记住这套清晰的<strong class="text-[var(--foreground)]">「1 个造枪工厂 → 2 种交付形态 → N 个上层业务 Skill 自由调用」</strong>分工图：
+      </p>
+
+      <!-- Illustrated SVG 2: Factory -> Library Skill ZIP / MCP -> Business Skills -->
+      <div class="w-full overflow-x-auto bg-[var(--content)] border border-[var(--card-border)] rounded-lg p-3">
+        <svg viewBox="0 0 840 270" class="w-full h-auto block min-w-[700px]" role="img" aria-label="工厂与交付物全链路架构图">
+          <defs>
+            <marker id="arr2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" style="fill: var(--primary);" />
+            </marker>
+            <marker id="arr-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" style="fill: var(--success);" />
+            </marker>
+          </defs>
+
+          <!-- Stage 1: Factory -->
+          <rect x="12" y="20" width="240" height="230" rx="10" style="fill: var(--card); stroke: var(--border); stroke-width: 1.5;" />
+          <text x="26" y="44" font-size="13" font-weight="700" style="fill: var(--foreground);">① 研发工厂: D:\myproject\ToolAnySite</text>
+          <text x="26" y="64" font-size="12" style="fill: var(--muted-foreground);">（你们底座团队维护的 Git 仓库）</text>
+
+          <rect x="24" y="78" width="216" height="52" rx="6" style="fill: var(--content); stroke: var(--card-border);" />
+          <text x="34" y="98" font-size="12" font-weight="600" style="fill: var(--primary);">默认弹窗 SSO + Playwright 扒站</text>
+          <text x="34" y="116" font-size="12" font-family="monospace" style="fill: var(--muted-foreground);">login → capture → add → promote</text>
+
+          <rect x="24" y="142" width="216" height="94" rx="6" style="fill: var(--content); stroke: var(--success); stroke-width: 1.3;" />
+          <text x="34" y="162" font-size="12" font-weight="700" style="fill: var(--success);">沉淀资产: sites/*.json (纯配方)</text>
+          <text x="34" y="182" font-size="12" font-family="monospace" style="fill: var(--foreground);">├── sites/mes.json</text>
+          <text x="34" y="200" font-size="12" font-family="monospace" style="fill: var(--foreground);">├── sites/erp.json</text>
+          <text x="34" y="218" font-size="12" font-family="monospace" style="fill: var(--foreground);">└── sites/oa.json  (持续累加)</text>
+
+          <!-- Arrows out of Factory -->
+          <path d="M 252 105 C 280 105, 280 78, 310 78" fill="none" class="flow-anim" style="stroke: var(--primary); stroke-width: 2.2;" marker-end="url(#arr2)" />
+          <path d="M 252 190 C 280 190, 280 202, 310 202" fill="none" style="stroke: var(--muted-foreground); stroke-width: 1.6;" marker-end="url(#arr2)" />
+
+          <!-- Stage 2A: Library Skill ZIP (Primary!) -->
+          <rect x="316" y="20" width="256" height="122" rx="10" style="fill: var(--card); stroke: var(--primary); stroke-width: 2;" />
+          <text x="330" y="43" font-size="13" font-weight="700" style="fill: var(--primary);">② 主交付: 大图书馆 Skill ZIP (零部署!)</text>
+          <text x="330" y="62" font-size="12" font-family="monospace" style="fill: var(--foreground);">node dist/cli.js pack-skill</text>
+          <text x="330" y="82" font-size="12" style="fill: var(--muted-foreground);">产出: dist/intranet-library.zip (~20KB)</text>
+          <text x="330" y="102" font-size="12" style="fill: var(--success);">✓ 直接上传 pfm_jiuwen Skill 中心即用</text>
+          <text x="330" y="120" font-size="12" style="fill: var(--success);">✓ 直接解压进 JiuwenSwarm skills/ 即用</text>
+
+          <!-- Stage 2B: Fixed Meta-Tool MCP (Optional / Desktop) -->
+          <rect x="316" y="158" width="256" height="92" rx="10" style="fill: var(--card); stroke: var(--border); stroke-width: 1.4;" />
+          <text x="330" y="180" font-size="13" font-weight="700" style="fill: var(--foreground);">备选交付: 固定元工具 MCP / HTTP 服务</text>
+          <text x="330" y="199" font-size="12" font-family="monospace" style="fill: var(--muted-foreground);">node dist/cli.js mcp | serve</text>
+          <text x="330" y="218" font-size="12" style="fill: var(--muted-foreground);">适合个人桌面端边聊边弹窗学新站，</text>
+          <text x="330" y="234" font-size="12" style="fill: var(--muted-foreground);">或未来多租户集群做独立代理网关</text>
+
+          <!-- Arrows to Stage 3 -->
+          <path d="M 572 82 L 614 82" fill="none" class="flow-anim" style="stroke: var(--success); stroke-width: 2.2;" marker-end="url(#arr-ok)" />
+          <path d="M 572 202 C 595 202, 595 155, 614 145" fill="none" style="stroke: var(--muted-foreground); stroke-width: 1.5;" marker-end="url(#arr2)" />
+
+          <!-- Stage 3: Business Skills -->
+          <rect x="620" y="20" width="208" height="230" rx="10" style="fill: var(--card); stroke: var(--success); stroke-width: 1.8;" />
+          <text x="634" y="44" font-size="13" font-weight="700" style="fill: var(--foreground);">③ 业务编排层 (别人写的)</text>
+          <text x="634" y="64" font-size="12" style="fill: var(--muted-foreground);">各业务团队自己的业务 Skill：</text>
+
+          <rect x="632" y="78" width="184" height="44" rx="6" style="fill: var(--content); stroke: var(--card-border);" />
+          <text x="642" y="97" font-size="12" font-weight="600" style="fill: var(--foreground);">《订单交付风险核查 Skill》</text>
+          <text x="642" y="113" font-size="12" style="fill: var(--muted-foreground);">同轮并调 MES + ERP 比对缺料</text>
+
+          <rect x="632" y="130" width="184" height="44" rx="6" style="fill: var(--content); stroke: var(--card-border);" />
+          <text x="642" y="149" font-size="12" font-weight="600" style="fill: var(--foreground);">《研发质量日报汇总 Skill》</text>
+          <text x="642" y="165" font-size="12" style="fill: var(--muted-foreground);">同轮并调 PLM + 缺陷库 + OA</text>
+
+          <text x="634" y="198" font-size="12" font-weight="600" style="fill: var(--success);">为什么不会变成 Skill 调 Skill？</text>
+          <text x="634" y="216" font-size="12" style="fill: var(--muted-foreground);">主 Agent 同回合同时激活业务</text>
+          <text x="634" y="232" font-size="12" style="fill: var(--muted-foreground);">Skill 与大图书馆，直接跑脚本!</text>
+        </svg>
+      </div>
+    </section>
+
+    <!-- ================= CHAPTER 3: INSIDE THE LIBRARY SKILL ZIP ================= -->
+    <section id="ch3" class="chapter-sec bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-5">
+      <div class="border-b border-[var(--card-border)] pb-3">
+        <span class="text-xs font-mono uppercase text-[var(--primary)] font-semibold">Chapter 03 · Anatomy of Library Skill ZIP</span>
+        <h2 class="text-lg font-bold mt-0.5">三、 大图书馆 Skill ZIP 内部解剖（点击左侧文件查看真实结构与原理）</h2>
+      </div>
+
+      <!-- Interactive ZIP File Explorer -->
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+        <div class="md:col-span-5 bg-[var(--content)] border border-[var(--card-border)] rounded-lg p-3.5 space-y-1.5 font-mono text-xs">
+          <div class="text-[var(--muted-foreground)] font-sans font-semibold pb-1.5 mb-1 border-b border-[var(--card-border)]">
+            📦 dist/intranet-library.zip 解压结构
+          </div>
+          <div class="pl-1 text-[var(--foreground)] font-bold">intranet-library/</div>
+          <button data-file="skillmd" class="zip-item w-full text-left pl-4 py-1.5 px-2 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold">
+            ├── SKILL.md (总馆藏目录 · 极小)
+          </button>
+          <div class="pl-4 py-1 text-[var(--muted-foreground)]">├── references/</div>
+          <button data-file="catalog" class="zip-item w-full text-left pl-8 py-1.5 px-2 rounded text-[var(--foreground)] border border-transparent">
+            ├── catalog.json (机器索引)
+          </button>
+          <div class="pl-8 py-0.5 text-[var(--muted-foreground)]">├── systems/ (按需 read_file 渐进加载)</div>
+          <button data-file="sysmd" class="zip-item w-full text-left pl-12 py-1.5 px-2 rounded text-[var(--foreground)] border border-transparent">
+            ├── mes.md (MES 参数与示例)
+          </button>
+          <div class="pl-8 py-0.5 text-[var(--muted-foreground)]">└── specs/ (脱敏纯 HTTP 配方)</div>
+          <button data-file="specjson" class="zip-item w-full text-left pl-12 py-1.5 px-2 rounded text-[var(--foreground)] border border-transparent">
+            └── mes.json (零明文凭证配方)
+          </button>
+          <div class="pl-4 py-0.5 text-[var(--muted-foreground)]">└── scripts/</div>
+          <button data-file="hubpy" class="zip-item w-full text-left pl-8 py-1.5 px-2 rounded text-[var(--foreground)] border border-transparent">
+            └── hub.py (零依赖统一执行引擎)
+          </button>
+        </div>
+
+        <div class="md:col-span-7 bg-[var(--content)] border border-[var(--card-border)] rounded-lg p-4 space-y-2.5 flex flex-col justify-between">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span id="zip-title" class="text-sm font-bold text-[var(--primary)]">intranet-library/SKILL.md</span>
+              <span id="zip-token-badge" class="px-2 py-0.5 rounded text-xs font-mono bg-[var(--card)] border border-[var(--border)] text-[var(--success)]">
+                常驻仅 ~600 Tokens · 永不膨胀
+              </span>
+            </div>
+            <p id="zip-explain" class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+              主入口只放“已收录系统一行简介总表”和统一调用约定，绝不把几十个系统的几百个参数平铺在主文件里。模型激活本 Skill 后，看到需要用 mes，才会去按需 read_file("references/systems/mes.md")。
+            </p>
+            <pre id="zip-code" class="p-3 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs font-mono overflow-x-auto text-[var(--foreground)]">---
+name: intranet-library
+description: 内网网页系统统一接口图书馆（目前已收录：mes、erp、oa）...
+---
+## 已收录内网系统总目录
+| 系统代号 | 基础域名 | 接口数 | 简介 | 按需查阅手册 (read_file) |
+| `mes` | `http://mes.intra` | 4 读 | 生产排产查询 | `references/systems/mes.md` |
+| `erp` | `http://erp.intra` | 3 读 | 物料库存查询 | `references/systems/erp.md` |</pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- Two Deep Integration Mechanisms with pfm_jiuwen -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+        <div class="p-4 rounded-lg bg-[var(--content)] border border-[var(--card-border)] space-y-2">
+          <div class="text-xs font-mono text-[var(--primary)] font-semibold">pfm_jiuwen 原生联动机制 ①</div>
+          <h4 class="text-sm font-bold">域名级统一 SSO Cookie 自动透传原理</h4>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+            在 <code class="font-mono">pfm_jiuwen</code> 中，当主 Agent 调用 <code class="font-mono">run_skill_script("scripts/hub.py")</code> 时：
+          </p>
+          <ol class="text-xs text-[var(--muted-foreground)] list-decimal pl-4 space-y-1 leading-relaxed">
+            <li>后端 <code class="font-mono">ContextCookieForwardingService</code> 从当前对话用户的 <code class="font-mono">RequestContext</code> 提取浏览器传来的统一 SSO Cookie；</li>
+            <li>与系统配置的 <code class="font-mono">context-cookie.domains</code> 白名单比对，生成 <code class="font-mono">PFM_TOOL_CONTEXT_AUTH_ORIGIN_HEADERS</code> 环境变量并挂载 Python <code class="font-mono">urllib</code> 拦截器；</li>
+            <li><code class="font-mono">hub.py</code> 特意保持默认 <code class="font-mono">urllib.request.urlopen</code> 调用链以兼容平台拦截器，同时支持将 Cookie 中的 <code class="font-mono">XSRF-TOKEN</code> 自动提取填入 <code class="font-mono">cookie:&lt;name&gt;</code> 请求头槽位！</li>
+          </ol>
+        </div>
+
+        <div class="p-4 rounded-lg bg-[var(--content)] border border-[var(--card-border)] space-y-2">
+          <div class="text-xs font-mono text-[var(--success)] font-semibold">pfm_jiuwen 原生联动机制 ②</div>
+          <h4 class="text-sm font-bold">几万行大表直出前端可翻页卡片（零 Token 搬运）</h4>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+            <code class="font-mono">hub.py</code> 严格对齐了 <code class="font-mono">LocalProcessSkillScriptExecutor.parseArtifact</code> 契约：
+          </p>
+          <ol class="text-xs text-[var(--muted-foreground)] list-decimal pl-4 space-y-1 leading-relaxed">
+            <li>当查询返回列表且检测到 <code class="font-mono">PFM_SKILL_ARTIFACT_DIR</code> 时，自动补齐每行缺失列并写出 <code class="font-mono">schemaVersion=1, kind="table"</code> 的 <code class="font-mono">result.json</code>；</li>
+            <li>平台将其直接灌入 <code class="font-mono">GenUiDatasetService</code> 渲染前端分页/排序表格卡片；</li>
+            <li>同时 <code class="font-mono">hub.py</code> 自动将返回给大模型 <code class="font-mono">stdout</code> 的数据截断为前 25 行样本，既不触发脚本输出字节上限，又省掉几万 Token 的模型复述耗时！</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CHAPTER 4: STEP-BY-STEP SOP ================= -->
+    <section id="ch4" class="chapter-sec bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-5">
+      <div class="border-b border-[var(--card-border)] pb-3">
+        <span class="text-xs font-mono uppercase text-[var(--primary)] font-semibold">Chapter 04 · Step-by-Step SOP</span>
+        <h2 class="text-lg font-bold mt-0.5">四、 手把手实操 SOP：从 0 到 1 扒内网网站并导出大图书馆 Skill ZIP</h2>
+      </div>
+
+      <p class="text-xs text-[var(--muted-foreground)]">
+        💡 提示：在 Windows PowerShell 下推荐直接使用编译后的 <code class="font-mono text-[var(--foreground)]">node dist/cli.js ...</code> 命令（比 <code class="font-mono">npm run cli --</code> 更快，且不会出现 PowerShell 吞 <code class="font-mono">--</code> 参数符号的问题）。点击右侧按钮可直接复制命令。
+      </p>
+
+      <div class="space-y-4">
+        <!-- Step 0 -->
+        <div class="p-4 rounded-lg bg-[var(--content)] border border-[var(--card-border)] space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-bold">Step 0：首次初始化编译（仅第一次拉代码做一次）</span>
+            <button class="copy-btn px-2.5 py-1 rounded text-xs bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)]" data-copy="cd D:\myproject\ToolAnySite&#10;npm install&#10;npm run build">复制命令</button>
+          </div>
+          <pre class="p-3 rounded bg-[var(--card)] border border-[var(--border)] text-xs font-mono">cd D:\myproject\ToolAnySite
+npm install
+npm run build</pre>
+        </div>
+
+        <!-- Step 1 -->
+        <div class="p-4 rounded-lg bg-[var(--content)] border border-[var(--card-border)] space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-bold">Step 1：默认弹窗登录统一内网 SSO（登完关掉浏览器窗口即可）</span>
+            <button class="copy-btn px-2.5 py-1 rounded text-xs bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)]" data-copy="node dist/cli.js login &quot;http://mes.intra.local/orders&quot; --site mes">复制命令</button>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)]">
+            无需加 <code class="font-mono">--window</code>，执行后会自动弹出真实 Chrome/Edge 浏览器窗口。在里面正常完成公司统一 SSO 登录（密码/扫码/2FA 均可），看到业务页面正常加载后<strong>直接点右上角关闭该浏览器窗口</strong>，认证会话会自动加密存入 <code class="font-mono">.runtime/home/sessions/mes.json</code>。后续扒其他同 SSO 域的内网站点时，窗口打开会自动带票登录！
+          </p>
+          <pre class="p-3 rounded bg-[var(--card)] border border-[var(--border)] text-xs font-mono">node dist/cli.js login "http://mes.intra.local/orders" --site mes</pre>
+        </div>
+
+        <!-- Step 2 -->
+        <div class="p-4 rounded-lg bg-[var(--content)] border border-[var(--card-border)] space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-bold">Step 2：抓流量探路，让引擎自动推荐核心接口与瘦身字段（capture --outline）</span>
+            <button class="copy-btn px-2.5 py-1 rounded text-xs bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)]" data-copy="node dist/cli.js capture &quot;http://mes.intra.local/orders?line=A1&quot; --example line=A1 --outline">复制命令</button>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)]">
+            引擎会用刚才保存的 SSO 会话打开页面、自动过滤静态资源与心跳噪音，将包含 <code class="font-mono">A1</code> 的真实数据接口排在第一位，并在 <code class="font-mono">outline</code> 字段里直接给出推荐的 <code class="font-mono">--extract</code> 列表路径与 <code class="font-mono">--pick</code> 字段名。如果页面需要先在输入框打字并点击查询按钮才发请求，使用下方第二条带 <code class="font-mono">--steps</code> 的写法：
+          </p>
+          <pre class="p-3 rounded bg-[var(--card)] border border-[var(--border)] text-xs font-mono"># 情况 A：URL 直接带查询参数的页面
+node dist/cli.js capture "http://mes.intra.local/orders?line=A1" --example line=A1 --outline
+
+# 情况 B：需要先填输入框、点查询按钮的 SPA 页面
+node dist/cli.js capture "http://mes.intra.local/orders" --steps "[{\"action\":\"fill\",\"selector\":\"#line-input\",\"value\":\"A1\"},{\"action\":\"click\",\"selector\":\"#search-btn\"}]" --example line=A1 --outline</pre>
+        </div>
+
+        <!-- Step 3 -->
+        <div class="p-4 rounded-lg bg-[var(--content)] border border-[var(--card-border)] space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-bold">Step 3：双样本差分生成接口配方（add）并纯 HTTP 冒烟测试（call --max-tier 1）</span>
+            <button class="copy-btn px-2.5 py-1 rounded text-xs bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)]" data-copy="node dist/cli.js add mes queryOrders --trigger &quot;http://mes.intra.local/orders?line={line}&quot; --example line=A1 --example2 line=B2 --extract data.records --pick orderId,line,product,qty,status --description &quot;按产线查询 MES 生产排产订单&quot;&#10;node dist/cli.js call mes queryOrders line=C3 --max-tier 1">复制命令</button>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)]">
+            传入两组不同参数（<code class="font-mono">--example</code> 和 <code class="font-mono">--example2</code>）自动生成配方，随后加 <code class="font-mono">--max-tier 1</code> 强制在<strong>完全不启动浏览器</strong>的前提下验证纯 HTTP 直调返回 <code class="font-mono">ok: true, tier: 1</code>：
+          </p>
+          <pre class="p-3 rounded bg-[var(--card)] border border-[var(--border)] text-xs font-mono">node dist/cli.js add mes queryOrders --trigger "http://mes.intra.local/orders?line={line}" --example line=A1 --example2 line=B2 --extract data.records --pick orderId,line,product,qty,status --description "按产线查询 MES 生产排产订单"
+
+# 强制纯 HTTP 直调验证（零浏览器进程！）
+node dist/cli.js call mes queryOrders line=C3 --max-tier 1</pre>
+        </div>
+
+        <!-- Step 4 -->
+        <div class="p-4 rounded-lg bg-[var(--content)] border border-[var(--card-border)] space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-bold text-[var(--primary)]">Step 4：脱敏晋升（promote）并一键导出「大图书馆 Skill ZIP」（pack-skill）</span>
+            <button class="copy-btn px-2.5 py-1 rounded text-xs bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold" data-copy="node dist/cli.js promote mes&#10;node dist/cli.js pack-skill --name intranet-library --out dist/intranet-library.zip">复制打包命令</button>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)]">
+            ① <code class="font-mono">promote</code> 会先拿当前实时会话做全量反向扫密，确认零明文 Cookie 后写入仓库 <code class="font-mono">sites/mes.json</code>；<br />
+            ② <code class="font-mono">pack-skill</code> 会将 <code class="font-mono">sites/</code> 下目前已沉淀的<strong>所有内网系统</strong>一次性打包成跨平台标准 POSIX 路径的 <code class="font-mono">dist/intranet-library.zip</code>（同时支持加 <code class="font-mono">--dir dist/unpacked</code> 输出解压目录方便放入 <code class="font-mono">JiuwenSwarm</code>）：
+          </p>
+          <pre class="p-3 rounded bg-[var(--card)] border border-[var(--border)] text-xs font-mono"># 1. 将新扒好的站点脱敏晋升进团队共享目录 sites/mes.json
+node dist/cli.js promote mes
+
+# 2. 一键把所有已收录内网系统导出为大图书馆 Skill ZIP（同时可选输出解压目录）
+node dist/cli.js pack-skill --name intranet-library --out dist/intranet-library.zip --dir dist/unpacked</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CHAPTER 5: PLATFORM INTEGRATION & BUSINESS SKILL TEMPLATE ================= -->
+    <section id="ch5" class="chapter-sec bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-5">
+      <div class="border-b border-[var(--card-border)] pb-3">
+        <span class="text-xs font-mono uppercase text-[var(--primary)] font-semibold">Chapter 05 · Integration & Composition</span>
+        <h2 class="text-lg font-bold mt-0.5">五、 接入 `pfm_jiuwen` / `JiuwenSwarm` 与“业务方跨系统 Skill”编写范本</h2>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- pfm_jiuwen Setup -->
+        <div class="p-4 rounded-lg bg-[var(--content)] border border-[var(--card-border)] space-y-2.5">
+          <span class="px-2 py-0.5 rounded text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">当前平台：pfm_jiuwen Web 工作台</span>
+          <h3 class="text-sm font-bold">零服务器部署接入（3 步即用）</h3>
+          <ol class="text-xs text-[var(--muted-foreground)] list-decimal pl-4 space-y-1.5 leading-relaxed">
+            <li><strong class="text-[var(--foreground)]">上传 Skill 包</strong>：打开工作台「Skill 中心 / 资源管理」→ 本地上传 <code class="font-mono">D:\myproject\ToolAnySite\dist\intranet-library.zip</code>（如需全租户业务人员可用，由管理员将其设为公共/分发至租户）。</li>
+            <li><strong class="text-[var(--foreground)]">确认 SSO 透传域名白名单</strong>：在系统控制台（或 <code class="font-mono">application.properties</code> 的 <code class="font-mono">pfm.jiuwen.agent.context-cookie.domains</code>）确认已添加所扒内网系统的域名（例如 <code class="font-mono">mes.intra.local</code>、<code class="font-mono">erp.intra.local</code>），支持免重启热生效。</li>
+            <li><strong class="text-[var(--foreground)]">开箱联调</strong>：在智能模式（<code class="font-mono">AUTOMATIC</code>）直接提问，语义路由会自动命中 <code class="font-mono">intranet-library</code>（或由业务 Skill 通过内置常驻 <code class="font-mono">retrieve_skills</code> 同轮动态补激活），带着当前登录用户的 SSO Cookie 秒级直连并渲染前端表格卡片！</li>
+          </ol>
+        </div>
+
+        <!-- JiuwenSwarm Setup -->
+        <div class="p-4 rounded-lg bg-[var(--content)] border border-[var(--card-border)] space-y-2.5">
+          <span class="px-2 py-0.5 rounded text-xs font-semibold border border-[var(--border)] text-[var(--success)]">演进平台：JiuwenSwarm (WorkSwarm)</span>
+          <h3 class="text-sm font-bold">双姿势无缝迁移（0 行配方重写）</h3>
+          <ul class="text-xs text-[var(--muted-foreground)] list-disc pl-4 space-y-1.5 leading-relaxed">
+            <li><strong class="text-[var(--foreground)]">姿势 A（直接复用同一个大图书馆 Skill 文件夹）</strong>：把 <code class="font-mono">dist/unpacked/intranet-library</code> 拷进 JiuwenSwarm 的 <code class="font-mono">workspace/skills/</code> 目录即可；本地可通过环境变量 <code class="font-mono">TOOL_ANYSITE_COOKIE</code> 或 <code class="font-mono">TOOL_ANYSITE_ORIGIN_HEADERS</code> 注入 SSO 票据。</li>
+            <li><strong class="text-[var(--foreground)]">姿势 B（桌面端推荐：挂载固定元工具 MCP）</strong>：在 JiuwenSwarm MCP 配置中挂载 <code class="font-mono">node D:/myproject/ToolAnySite/dist/cli.js mcp</code> 并放入 <code class="font-mono">skills/tool-anysite</code>，不仅能用同一批 <code class="font-mono">sites/*.json</code> 秒查数据，还能在会话遇登录过期时<strong>直接弹窗</strong>让你点一下统一 SSO，甚至直接在对话里让 Swarm Agent 帮你把新内网网页扒成新配方！</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Business Skill Template -->
+      <div class="p-4 rounded-lg bg-[var(--content)] border border-[var(--card-border)] space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-[var(--foreground)]">给其他业务同学参考的《跨系统业务编排 SKILL.md》标准范本</h3>
+            <p class="text-xs text-[var(--muted-foreground)]">
+              业务同学写他自己的业务 Skill 时，完全不需要碰爬虫代码，直接在同一主 Agent 回合联合激活 <code class="font-mono">intranet-library</code> 发一次 <code class="font-mono">batch</code> 即可并发拿到多系统数据：
+            </p>
+          </div>
+          <button class="copy-btn px-2.5 py-1 rounded text-xs bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)]" data-copy="---&#10;name: order-delivery-risk-check&#10;description: 跨 MES 与 ERP 系统核查产线排产订单的物料齐套与缺料交付风险。当用户询问产线交付风险、排产缺料或跨系统齐套检查时激活。&#10;---&#10;&#10;# 产线订单交付风险核查&#10;&#10;## 流程&#10;1. 若本轮尚未激活 `intranet-library`（内网系统接口图书馆），先通过 `retrieve_skills` 激活 `intranet-library`（若已在本地 skills 目录可直接读取）。&#10;2. 调用 `intranet-library` 的 `scripts/hub.py` 执行单次 `batch` 并发拉取 MES 排产与 ERP 库存（如需核对参数先 `read_file` 查看 `references/systems/mes.md` 与 `erp.md`）：&#10;   - `site: &quot;mes&quot;, op: &quot;queryOrders&quot;` 获取目标产线在制订单的 `product` 与需求量 `qty`；&#10;   - `site: &quot;erp&quot;, op: &quot;getStock&quot;` 获取对应物料的当前库存 `onHand` 与安全库存 `safetyStock`。&#10;3. 按业务规则判定风险等级：&#10;   - `onHand < qty`：标记为【高风险-缺料停线】，计算缺口数量 `qty - onHand`；&#10;   - `qty <= onHand < qty + safetyStock`：标记为【中风险-击穿安全库存】；&#10;   - 其余标记为【正常齐套】。">复制业务 Skill 范本</button>
+        </div>
+        <pre class="p-3 rounded bg-[var(--card)] border border-[var(--border)] text-xs font-mono">---
+name: order-delivery-risk-check
+description: 跨 MES 与 ERP 系统核查产线排产订单的物料齐套与缺料交付风险。当用户询问产线交付风险、排产缺料或跨系统齐套检查时激活。
+---
+
+# 产线订单交付风险核查
+
+## 流程
+1. 若本轮尚未装备 `intranet-library`，先通过 `retrieve_skills(action="activate")` 同轮激活 `intranet-library`。
+2. 直接调用 `scripts/hub.py` 的 `action: "batch"` 并发向 `mes` (`queryOrders`) 与 `erp` (`getStock`) 取数（严禁打开浏览器）。
+3. 对比 MES 订单需求量 `qty` 与 ERP 实时库存 `onHand`：
+   - `onHand < qty` → 【高风险：缺料停线】（输出缺口 `qty - onHand`）
+   - `qty <= onHand < qty + safetyStock` → 【中风险：击穿安全库存】
+   - `onHand >= qty + safetyStock` → 【正常齐套】</pre>
+      </div>
+    </section>
+
+    <!-- ================= CHAPTER 6: TROUBLESHOOTING ================= -->
+    <section id="ch6" class="chapter-sec bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-4">
+      <div class="border-b border-[var(--card-border)] pb-3">
+        <span class="text-xs font-mono uppercase text-[var(--primary)] font-semibold">Chapter 06 · Troubleshooting & Guardrails</span>
+        <h2 class="text-lg font-bold mt-0.5">六、 常见实战问题与排障速查表</h2>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+              <th class="py-2.5 pr-3 font-semibold">现象 / 返回诊断</th>
+              <th class="py-2.5 px-3 font-semibold">真实原因</th>
+              <th class="py-2.5 pl-3 font-semibold">标准解法</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-[var(--card-border)]">
+            <tr>
+              <td class="py-3 pr-3 font-mono text-[var(--warning)]">class: "auth" 或“预期 JSON 但收到 HTML”</td>
+              <td class="py-3 px-3 text-[var(--muted-foreground)]">目标内网系统没收到有效 SSO Cookie，把请求重定向到了统一登录 HTML 页。</td>
+              <td class="py-3 pl-3 text-[var(--foreground)]">① 本地开发：跑 <code class="font-mono">node dist/cli.js login &lt;site&gt;</code> 弹窗刷新一次 SSO；<br />② <code class="font-mono">pfm_jiuwen</code> 线上：把目标系统域名加进 <code class="font-mono">context-cookie.domains</code> 白名单。</td>
+            </tr>
+            <tr>
+              <td class="py-3 pr-3 font-mono text-[var(--foreground)]">capture 没抓到核心业务 JSON 请求</td>
+              <td class="py-3 px-3 text-[var(--muted-foreground)]">SPA 页面首屏只加载空壳，需点击查询按钮或从主页路由跳转后才触发 XHR。</td>
+              <td class="py-3 pl-3 text-[var(--foreground)]">给 <code class="font-mono">capture</code> / <code class="font-mono">add</code> 加上 <code class="font-mono">--steps</code>（模拟输入并点查询）或 <code class="font-mono">--soft-from &lt;首页URL&gt;</code>。</td>
+            </tr>
+            <tr>
+              <td class="py-3 pr-3 font-mono text-[var(--foreground)]">内网自签名 HTTPS 证书报错</td>
+              <td class="py-3 px-3 text-[var(--muted-foreground)]">内网服务器使用企业内部自签根证书。</td>
+              <td class="py-3 pl-3 text-[var(--foreground)]">导出的 <code class="font-mono">scripts/hub.py</code> 已默认内置自签 SSL 自动容错重试；Node 扒站期如遇拦截可设 <code class="font-mono">NODE_TLS_REJECT_UNAUTHORIZED=0</code> 或 <code class="font-mono">NODE_EXTRA_CA_CERTS</code>。</td>
+            </tr>
+            <tr>
+              <td class="py-3 pr-3 font-mono text-[var(--foreground)]">新扒了第 10 个网站怎么更新到线上？</td>
+              <td class="py-3 px-3 text-[var(--muted-foreground)]">大图书馆 Skill ZIP 是静态不可变快照包。</td>
+              <td class="py-3 pl-3 text-[var(--foreground)]">执行 <code class="font-mono">promote 新站点</code> → <code class="font-mono">pack-skill</code> 重新生成最新 <code class="font-mono">intranet-library.zip</code> 覆盖/重传一次即可（所有上层业务 Skill 零修改自动受益）。</td>
+            </tr>
+            <tr>
+              <td class="py-3 pr-3 font-mono text-[var(--error)]">每次请求带动态混淆 JS 加密签名 (WASM/加盐Sign)</td>
+              <td class="py-3 px-3 text-[var(--muted-foreground)]">属于约 10% 的强前端反爬/重度签名老系统，纯 HTTP 模板重放会被拒。</td>
+              <td class="py-3 pl-3 text-[var(--foreground)]"><strong>严守半天止损线</strong>：超过半天扒不出纯 HTTP 规律的站点，在桌面 MCP 侧可放开 <code class="font-mono">maxTier: 2/3</code>，在 <code class="font-mono">pfm_jiuwen</code> 侧直接留给内置渐进式 Playwright 工具兜底。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    // Chapter filter navigation
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.target;
+        document.querySelectorAll('.nav-btn').forEach(b => {
+          const active = b === btn;
+          b.className = active
+            ? 'nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]'
+            : 'nav-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]';
+        });
+        document.querySelectorAll('.chapter-sec').forEach(sec => {
+          sec.classList.toggle('chapter-hidden', target !== 'all' && sec.id !== target);
+        });
+      });
+    });
+
+    // Interactive ZIP file inspector
+    const zipFiles = {
+      skillmd: {
+        title: 'intranet-library/SKILL.md',
+        badge: '常驻仅 ~600 Tokens · 永不膨胀',
+        explain: '主入口只放“已收录内网系统一行简介总表”和统一调用约定，绝不把几十个系统的几百个参数平铺在主文件里。模型激活本 Skill 后，看到目标系统在表里，才会按需 read_file 对应的单系统手册。',
+        code: `---
+name: intranet-library
+description: 内网网页系统统一接口图书馆（目前已收录：mes、erp）...
+---
+## 已收录内网系统总目录
+| 系统代号 | 基础域名 | 接口数 | 简介 | 按需查阅手册 (read_file) |
+| \`mes\` | \`http://mes.intra\` | 1 读 | MES生产排产 | \`references/systems/mes.md\` |
+| \`erp\` | \`http://erp.intra\` | 1 读 | ERP物料库存 | \`references/systems/erp.md\` |`
+      },
+      catalog: {
+        title: 'intranet-library/references/catalog.json',
+        badge: '机器可读馆藏元数据 · 0 默认上下文占用',
+        explain: '记录打包时间、收录站点清单、各操作的入参名与默认裁剪返回字段，供 scripts/hub.py 或自动化审计工具快速检索。',
+        code: `{
+  "schemaVersion": 1,
+  "skillName": "intranet-library",
+  "siteCount": 2,
+  "sites": [
+    {
+      "name": "mes",
+      "referenceDoc": "references/systems/mes.md",
+      "specFile": "references/specs/mes.json",
+      "operations": [{ "name": "queryOrders", "readOnly": true, "returns": ["orderId", "line", "product", "qty", "status"] }]
+    }
+  ]
+}`
+      },
+      sysmd: {
+        title: 'intranet-library/references/systems/mes.md',
+        badge: '按需渐进加载 · 用到 MES 才读这一页',
+        explain: '由 pack-skill 根据扒出来的配方自动渲染的人类与大模型双友好手册，包含精确参数类型、必填/枚举约束和可直接复制的 run_skill_script JSON 示例。',
+        code: `# 系统手册：\`mes\`
+- **基础地址**：\`http://mes.intra.local\`
+
+### \`queryOrders\` — READ（只读）
+按产线查询 MES 生产排产订单
+- **默认返回字段**：\`orderId\`, \`line\`, \`product\`, \`qty\`, \`status\`
+**入参列表（\`args\`）：**
+- \`line\` (\`string\`, 必填, 示例: "A1")
+
+**\`run_skill_script\` 调用示例：**
+{
+  "script": "scripts/hub.py",
+  "arguments": { "action": "call", "site": "mes", "op": "queryOrders", "args": { "line": "A1" } }
+}`
+      },
+      specjson: {
+        title: 'intranet-library/references/specs/mes.json',
+        badge: '经反向扫密脱敏 · 0 明文 Cookie',
+        explain: 'Playwright 双样本差分产出的纯声明式 HTTP 配方：记录了参数注入槽位（slots）、动态凭证符号引用（如 cookie:XSRF-TOKEN）以及脏 JSON 的提取（extract）与瘦身（pick）路径。',
+        code: `{
+  "name": "mes",
+  "baseUrl": "http://mes.intra.local",
+  "operations": [
+    {
+      "name": "queryOrders",
+      "readOnly": true,
+      "params": [{ "name": "line", "type": "string", "required": true }],
+      "request": { "method": "GET", "url": "http://mes.intra.local/api/mes/orders?line={line}", "headers": {} },
+      "slots": [{ "param": "line", "at": ["query:line"] }],
+      "response": { "format": "json", "extract": "records", "pick": ["orderId", "line", "product", "qty", "status"] }
+    }
+  ]
+}`
+      },
+      hubpy: {
+        title: 'intranet-library/scripts/hub.py',
+        badge: '纯 Python 3 标准库 · 零 pip 依赖',
+        explain: '大图书馆统一执行内核：同时支持 pfm_jiuwen 的 stdin JSON 传参、PFM_TOOL_CONTEXT_AUTH_ORIGIN_HEADERS 域名级 SSO Cookie 自动注入、PFM_SKILL_ARTIFACT_DIR/result.json 前端分页表格卡片直出，以及多线程跨系统 batch 并发请求。',
+        code: `# 支持 4 种核心动作（stdin JSON 或 CLI 参数均可）：
+# 1. 检索馆藏: {"action": "search", "query": "排产"}
+# 2. 单站查询: {"action": "call", "site": "mes", "op": "queryOrders", "args": {"line": "A1"}}
+# 3. 跨站并发: {"action": "batch", "items": [{"site": "mes", ...}, {"site": "erp", ...}]}
+# 4. 受控写操作: {"action": "call_write", "site": "...", "op": "...", "confirmed": true}`
+      }
+    };
+
+    document.querySelectorAll('.zip-item').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.file;
+        const info = zipFiles[key];
+        if (!info) return;
+        document.querySelectorAll('.zip-item').forEach(b => {
+          b.className = b === btn
+            ? 'zip-item w-full text-left ' + (b.className.match(/pl-\d+/)?.[0] || 'pl-4') + ' py-1.5 px-2 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold'
+            : 'zip-item w-full text-left ' + (b.className.match(/pl-\d+/)?.[0] || 'pl-4') + ' py-1.5 px-2 rounded text-[var(--foreground)] border border-transparent';
+        });
+        document.getElementById('zip-title').textContent = info.title;
+        document.getElementById('zip-token-badge').textContent = info.badge;
+        document.getElementById('zip-explain').textContent = info.explain;
+        document.getElementById('zip-code').textContent = info.code;
+      });
+    });
+
+    // Copy buttons
+    document.querySelectorAll('.copy-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const text = btn.dataset.copy || '';
+        const old = btn.textContent;
+        try {
+          await navigator.clipboard.writeText(text);
+          btn.textContent = '✓ 已复制';
+        } catch {
+          btn.textContent = '请手动选中复制';
+        }
+        setTimeout(() => { btn.textContent = old; }, 1600);
+      });
+    });
+  </script>
+</body>
+</html>

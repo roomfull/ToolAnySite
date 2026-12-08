@@ -239,6 +239,8 @@ const OPTIONS = {
   wait: { type: "string" },
   days: { type: "string" },
   card: { type: "boolean" },
+  name: { type: "string" },
+  dir: { type: "string" },
 } as const;
 
 /** What a command gets: the flags, the positionals after the command name, and the parsed --steps. */
@@ -1347,6 +1349,29 @@ function cmdPromote({ v, pos }: Parsed): number {
   return 0;
 }
 
+async function cmdPackSkill({ v, pos }: Parsed): Promise<number> {
+  const { packLibrarySkill } = await import("./pack-skill.js");
+  const name = v.name ?? pos[0];
+  const outZip = v.out ?? pos[1];
+  const sites = v.sites
+    ? v.sites
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : undefined;
+  const res = packLibrarySkill({
+    ...(name ? { name } : {}),
+    ...(outZip ? { outZip } : {}),
+    ...(v.dir ? { outDir: v.dir } : {}),
+    ...(sites?.length ? { sites } : {}),
+    keepExamples: v["keep-examples"] !== false,
+    force: v.force,
+  });
+  for (const w of res.warnings) process.stderr.write(`warning: ${w}\n`);
+  out(res);
+  return 0;
+}
+
 /** One call from a task to the operations that can answer it, as a ranked, budgeted map. */
 async function cmdContext({ pos, v }: Parsed): Promise<number> {
   const query = pos.join(" ").trim();
@@ -1849,6 +1874,7 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
   revert: { run: cmdRevert, flags: [] },
   export: { run: cmdExport, flags: ["out", "keep-examples", "force", "strict-scan"] },
   promote: { run: cmdPromote, flags: ["keep-examples", "force", "strict-scan"] },
+  "pack-skill": { run: cmdPackSkill, flags: ["name", "out", "dir", "sites", "keep-examples", "force"] },
   context: { run: cmdContext, flags: ["budget", "site"] },
   search: { run: cmdSearch, flags: [] },
   interface: { run: cmdInterface, flags: [] },
