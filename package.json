@@ -1,0 +1,57 @@
+{
+  "name": "tool-anysite",
+  "version": "0.1.0",
+  "description": "Intranet web-to-API/MCP engine: learn reusable HTTP operations from real browser traffic with default popup SSO login and fixed anti-bloat MCP meta-tools.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "tool-anysite": "dist/cli.js"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./host": {
+      "types": "./dist/host.d.ts",
+      "bun": "./src/host.ts",
+      "default": "./dist/host.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "sites",
+    "skills",
+    "scripts",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc -p tsconfig.json",
+    "cli": "tsx src/cli.ts",
+    "mcp": "tsx src/cli.ts mcp",
+    "serve": "tsx src/cli.ts serve",
+    "promote": "tsx scripts/promote-site.ts",
+    "demo:e2e": "tsx examples/intranet-demo-e2e.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.1",
+    "node-html-parser": "^9.0.4",
+    "playwright-core": "^1.63.0",
+    "tldts": "^7.4.16",
+    "undici": "^7.30.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.3",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}
