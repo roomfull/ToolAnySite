@@ -324,9 +324,9 @@ export function openApiDocument(tools: Toolset, o: OpenApiOptions): JsonSchema {
   return {
     openapi: "3.1.0",
     info: {
-      title: "api-anything",
+      title: "anysite-connect",
       version: o.version,
-      description: `Calls websites' own data requests on this machine, with its sessions. ${UNTRUSTED_NOTE}`,
+      description: `AnySite Connect HTTP & MCP gateway: calls connected websites' own data requests directly over plain HTTP. ${UNTRUSTED_NOTE}`,
     },
     servers: [{ url: o.url }],
     security: [{ bearer: [] }],

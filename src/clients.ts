@@ -16,18 +16,18 @@ export interface Launch {
 export function launchOf(entry: string, flags: string[], env: NodeJS.ProcessEnv = process.env): Launch {
   const viaTsx = entry.endsWith(".ts") ? ["--import", import.meta.resolve("tsx")] : [];
   const own = Object.entries(env).filter(
-    (e): e is [string, string] => /^API_ANYTHING_(HOME|BROWSER)$/.test(e[0]) && !!e[1],
+    (e): e is [string, string] => /^(TOOL_ANYSITE|API_ANYTHING)_(HOME|BROWSER)$/.test(e[0]) && !!e[1],
   );
   return { command: process.execPath, args: [...viaTsx, entry, "mcp", ...flags], env: Object.fromEntries(own) };
 }
 
-const DOCS = "https://github.com/goodnight000/api-anything/blob/main/docs/QUICKSTART.md#connect-an-agent";
+const DOCS = "docs/manual.html";
 
 /** One shell word: quoted unless it is plainly safe. */
 const sh = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, "'\\''")}'`);
 
 /** The add command or config entry for each client, as text to copy. */
-export function printConfig(l: Launch, name = "api-anything"): string {
+export function printConfig(l: Launch, name = "anysite-builder"): string {
   const words = [l.command, ...l.args].map(sh).join(" ");
   const args = l.args.map(sh).join(" ");
   const envFlags = (flag: string) =>

@@ -1,36 +1,74 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-ToolAnySite Standalone Library Executor (zero third-party dependencies).
-Compatible with:
-  1. pfm_jiuwen run_skill_script (JSON arguments on stdin + PFM_TOOL_CONTEXT_AUTH_ORIGIN_HEADERS
-     + PFM_SKILL_ARTIFACT_DIR/result.json automatic paginated table card projection).
-  2. JiuwenSwarm / Claude Code / CLI (python scripts/hub.py --json '{...}' or subcommands).
+AnySite Connect Standalone HTTP Executor (zero third-party dependencies).
+Shared execution kernel for both:
+  1. anysite-connect Skill ZIP (pfm_jiuwen run_skill_script stdin JSON + PFM_TOOL_CONTEXT_AUTH_ORIGIN_HEADERS
+     + PFM_SKILL_ARTIFACT_DIR/result.json paginated table card projection, or JiuwenSwarm / CLI).
+  2. anysite-connect-mcp Production MCP Server (stdio JSON-RPC + Streamable HTTP /mcp + REST /v1/*).
 """
 from __future__ import annotations
 
 import argparse
 import base64
 import concurrent.futures
+import contextlib
 import json
 import os
 import re
 import ssl
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
-SPECS_DIR = ROOT_DIR / "references" / "specs"
+_HERE = Path(__file__).resolve().parent
+ROOT_DIR = _HERE if (_HERE / "specs").is_dir() else _HERE.parent
+SPECS_DIR = (_HERE / "specs") if (_HERE / "specs").is_dir() else (ROOT_DIR / "references" / "specs")
+NOTES_DIR = (_HERE / "notes") if (_HERE / "notes").is_dir() else (ROOT_DIR / "references" / "systems")
 XSSI_PREFIXES = (")]}'", "for (;;);", "while(1);")
 MAX_STDOUT_PREVIEW_ROWS = 25
 MAX_ARTIFACT_COLUMNS = 50
 MAX_ARTIFACT_ROWS = 50000
+
+_AUTH_TLS = threading.local()
+
+
+def _current_auth_override() -> Tuple[Dict[str, Dict[str, str]], Dict[str, str]]:
+    by_origin = getattr(_AUTH_TLS, "by_origin", None) or {}
+    fallback = getattr(_AUTH_TLS, "fallback", None) or {}
+    return dict(by_origin), dict(fallback)
+
+
+@contextlib.contextmanager
+def request_auth_scope(
+    origin_headers: Optional[Dict[str, Dict[str, str]]] = None,
+    fallback_headers: Optional[Dict[str, str]] = None,
+) -> Iterator[None]:
+    prev_by_origin = getattr(_AUTH_TLS, "by_origin", None)
+    prev_fallback = getattr(_AUTH_TLS, "fallback", None)
+    norm_origin: Dict[str, Dict[str, str]] = {}
+    if isinstance(origin_headers, dict):
+        for orig, hmap in origin_headers.items():
+            if isinstance(hmap, dict):
+                norm_origin[origin_of(str(orig))] = {
+                    str(k).lower(): str(v) for k, v in hmap.items() if isinstance(v, str) and v
+                }
+    norm_fb: Dict[str, str] = {}
+    if isinstance(fallback_headers, dict):
+        norm_fb = {str(k).lower(): str(v) for k, v in fallback_headers.items() if isinstance(v, str) and v}
+    _AUTH_TLS.by_origin = norm_origin
+    _AUTH_TLS.fallback = norm_fb
+    try:
+        yield
+    finally:
+        _AUTH_TLS.by_origin = prev_by_origin
+        _AUTH_TLS.fallback = prev_fallback
 
 
 def load_all_specs() -> Dict[str, Dict[str, Any]]:
@@ -80,7 +118,12 @@ def resolve_origin_auth_headers(target_url: str) -> Dict[str, str]:
     target_orig = origin_of(target_url)
     headers: Dict[str, str] = {}
 
-    for env_key in ("PFM_TOOL_CONTEXT_AUTH_ORIGIN_HEADERS", "TOOL_ANYSITE_ORIGIN_HEADERS"):
+    for env_key in (
+        "PFM_MCP_CONTEXT_AUTH_ORIGIN_HEADERS",
+        "PFM_TOOL_CONTEXT_AUTH_ORIGIN_HEADERS",
+        "ANYSITE_ORIGIN_HEADERS",
+        "TOOL_ANYSITE_ORIGIN_HEADERS",
+    ):
         raw = os.environ.get(env_key, "").strip()
         if not raw:
             continue
@@ -95,7 +138,17 @@ def resolve_origin_auth_headers(target_url: str) -> Dict[str, str]:
         except Exception:
             pass
 
-    fallback_cookie = os.environ.get("TOOL_ANYSITE_COOKIE", "").strip()
+    scoped_by_origin, scoped_fallback = _current_auth_override()
+    if target_orig in scoped_by_origin:
+        headers.update(scoped_by_origin[target_orig])
+    for fk, fv in scoped_fallback.items():
+        if fk not in headers and fv:
+            headers[fk] = fv
+
+    fallback_cookie = (
+        os.environ.get("ANYSITE_COOKIE", "").strip()
+        or os.environ.get("TOOL_ANYSITE_COOKIE", "").strip()
+    )
     if fallback_cookie and "cookie" not in headers:
         headers["cookie"] = fallback_cookie
     return headers
@@ -303,7 +356,64 @@ def parse_json_body(text: str, xssi_prefix: Optional[str] = None) -> Any:
     prefix = xssi_prefix or next((p for p in XSSI_PREFIXES if s.startswith(p)), "")
     if prefix and s.startswith(prefix):
         s = s[len(prefix):].lstrip()
-    return json.loads(s)
+    decoder = json.JSONDecoder()
+    # Google rt=c length-prefixed chunks (e.g. "68245\n[[...]]\n54\n[[...]]")
+    if re.match(r"^\d+[ \t]*\r?\n", s):
+        chunks: List[Any] = []
+        i = 0
+        chunk_head = re.compile(r"\s*\d+[ \t]*\r?\n\s*")
+        while i < len(s):
+            m = chunk_head.match(s, i)
+            if not m:
+                break
+            i = m.end()
+            if i >= len(s):
+                break
+            val, end = decoder.raw_decode(s, i)
+            chunks.append(val)
+            i = end
+        if chunks:
+            return chunks
+    try:
+        return json.loads(s)
+    except json.JSONDecodeError:
+        if not prefix or prefix not in s:
+            raise
+        parts: List[Any] = []
+        at = 0
+        while at < len(s):
+            val, end = decoder.raw_decode(s, at)
+            parts.append(val)
+            at = end
+            while at < len(s) and s[at].isspace():
+                at += 1
+            if at >= len(s):
+                break
+            if not s.startswith(prefix, at):
+                raise
+            at += len(prefix)
+            while at < len(s) and s[at].isspace():
+                at += 1
+            if at >= len(s):
+                raise
+        return parts
+
+
+def extract_embedded_json(body_text: str, regex_pattern: str) -> Any:
+    # JS regexes may use [^] for "any character including newline"; Python requires [\s\S].
+    py_pattern = re.sub(r"(?<!\\)\[\^\]", r"[\\s\\S]", regex_pattern)
+    m = re.search(py_pattern, body_text, re.DOTALL)
+    if not m:
+        return None
+    if m.lastindex:
+        # In ToolAnySite specs, group 1 marks where the JSON value starts (e.g. "{" or "["),
+        # or captures the entire JSON literal. Decode starting at group 1's offset.
+        start = m.start(1)
+        val, _ = json.JSONDecoder().raw_decode(body_text, start)
+        return val
+    start = m.start(0)
+    val, _ = json.JSONDecoder().raw_decode(body_text, start)
+    return val
 
 
 PATH_TOKEN_RE = re.compile(r'\[(\d+)\]|\[(\*)]|\["((?:[^"\\]|\\.)*)"\]|[^.\[\]]+')
@@ -377,7 +487,8 @@ def apply_picks(data: Any, picks: Optional[List[str]]) -> Any:
         return row
 
     if isinstance(data, list):
-        return [pick_one(x) for x in data]
+        picked_rows = [pick_one(x) for x in data]
+        return [r for r in picked_rows if any(v is not None for v in r.values())]
     if isinstance(data, dict):
         return pick_one(data)
     return data
@@ -566,6 +677,7 @@ def execute_single_call(
     fields: Optional[List[str]] = None,
     allow_write: bool = False,
     write_table_artifact: bool = True,
+    max_chars: Optional[int] = None,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
     skey = (site_name or "").strip().lower()
@@ -641,10 +753,9 @@ def execute_single_call(
     fmt = resp_spec.get("format", "json")
     try:
         if fmt == "embedded" and resp_spec.get("embedded", {}).get("regex"):
-            m = re.search(resp_spec["embedded"]["regex"], body_text, re.DOTALL)
-            if not m:
+            parsed = extract_embedded_json(body_text, resp_spec["embedded"]["regex"])
+            if parsed is None:
                 return {"ok": False, "class": "drift", "ms": ms, "reason": "页面内嵌 JSON 正则未命中（页面可能改版或返回了登录HTML）"}
-            parsed = parse_json_body(m.group(1) if m.lastindex else m.group(0))
         else:
             if "html" in ctype.lower() and not body_text.lstrip().startswith(("{", "[")):
                 return {
@@ -684,10 +795,22 @@ def execute_single_call(
     artifact_written = False
     total_rows = len(picked) if isinstance(picked, list) else None
     out_data = picked
+    budget_truncated = False
     if isinstance(picked, list):
         artifact_written = maybe_write_pfm_table_artifact(f"{skey}.{op_name}", picked, disable=not write_table_artifact)
         if artifact_written and len(picked) > MAX_STDOUT_PREVIEW_ROWS:
             out_data = picked[:MAX_STDOUT_PREVIEW_ROWS]
+        elif max_chars and max_chars >= 256 and len(picked) > 1:
+            kept: List[Any] = []
+            used = 2
+            for row in picked:
+                chunk = len(json.dumps(row, ensure_ascii=False)) + 1
+                if kept and used + chunk > max_chars:
+                    budget_truncated = True
+                    break
+                kept.append(row)
+                used += chunk
+            out_data = kept
 
     result: Dict[str, Any] = {
         "ok": True,
@@ -700,6 +823,9 @@ def execute_single_call(
     }
     if total_rows is not None:
         result["totalRows"] = total_rows
+    if budget_truncated and isinstance(out_data, list):
+        result["returnedRows"] = len(out_data)
+        result["previewTruncated"] = f"按 maxChars={max_chars} 预算截取前 {len(out_data)}/{total_rows} 行"
     if artifact_written:
         result["tableArtifact"] = True
         if total_rows and total_rows > MAX_STDOUT_PREVIEW_ROWS:
@@ -766,6 +892,7 @@ def handle_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
             fields=payload.get("fields"),
             allow_write=False,
             write_table_artifact=payload.get("tableCard", True) is not False,
+            max_chars=int(payload["maxChars"]) if payload.get("maxChars") else None,
         )
 
     if action == "call_write":
@@ -791,17 +918,21 @@ def handle_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
             return {"ok": False, "class": "input", "reason": "batch 需要提供 1..20 条 items 列表"}
         concurrency = max(1, min(4, int(payload.get("concurrency") or 4)))
 
+        parent_by_origin, parent_fallback = _current_auth_override()
+
         def run_item(idx_item: Tuple[int, Dict[str, Any]]) -> Dict[str, Any]:
             idx, it = idx_item
-            res = execute_single_call(
-                specs=specs,
-                site_name=str(it.get("site") or ""),
-                op_name=str(it.get("op") or ""),
-                raw_args=it.get("args") or {},
-                fields=it.get("fields"),
-                allow_write=False,
-                write_table_artifact=False,
-            )
+            with request_auth_scope(parent_by_origin, parent_fallback):
+                res = execute_single_call(
+                    specs=specs,
+                    site_name=str(it.get("site") or ""),
+                    op_name=str(it.get("op") or ""),
+                    raw_args=it.get("args") or {},
+                    fields=it.get("fields"),
+                    allow_write=False,
+                    write_table_artifact=False,
+                    max_chars=int(it["maxChars"]) if it.get("maxChars") else None,
+                )
             return {"id": it.get("id", idx + 1), **res}
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=concurrency) as pool:

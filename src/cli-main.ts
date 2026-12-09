@@ -241,6 +241,7 @@ const OPTIONS = {
   card: { type: "boolean" },
   name: { type: "string" },
   dir: { type: "string" },
+  prod: { type: "boolean" },
 } as const;
 
 /** What a command gets: the flags, the positionals after the command name, and the parsed --steps. */
@@ -1372,6 +1373,29 @@ async function cmdPackSkill({ v, pos }: Parsed): Promise<number> {
   return 0;
 }
 
+async function cmdPackMcp({ v, pos }: Parsed): Promise<number> {
+  const { packProductionMcp } = await import("./pack-mcp.js");
+  const name = v.name ?? pos[0];
+  const outZip = v.out ?? pos[1];
+  const sites = v.sites
+    ? v.sites
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : undefined;
+  const res = packProductionMcp({
+    ...(name ? { name } : {}),
+    ...(outZip ? { outZip } : {}),
+    ...(v.dir ? { outDir: v.dir } : {}),
+    ...(sites?.length ? { sites } : {}),
+    keepExamples: v["keep-examples"] !== false,
+    force: v.force,
+  });
+  for (const w of res.warnings) process.stderr.write(`warning: ${w}\n`);
+  out(res);
+  return 0;
+}
+
 /** One call from a task to the operations that can answer it, as a ranked, budgeted map. */
 async function cmdContext({ pos, v }: Parsed): Promise<number> {
   const query = pos.join(" ").trim();
@@ -1671,15 +1695,16 @@ function waitOf(v: Parsed["v"], command: string): number | undefined {
 }
 
 async function cmdMcp({ v }: Parsed): Promise<number> {
-  if (v["no-learn"]) (await load(import("./mcp-learn.js"))).learnTool.enabled = false;
+  if (v["no-learn"] || v.prod) (await load(import("./mcp-learn.js"))).learnTool.enabled = false;
   const sites = (v.sites ?? "")
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
-  for (const s of sites) if (!loadSite(s)) throw new Fail(`no site "${s}"`, "api-anything sites lists them");
+  for (const s of sites) if (!loadSite(s)) throw new Fail(`no site "${s}"`, "tool-anysite sites lists them");
   const waitMs = waitOf(v, "mcp");
   if (v["print-config"]) {
     const flags = [
+      ...(v.prod ? ["--prod"] : []),
       ...(v["allow-writes"] ? ["--allow-writes"] : []),
       ...(sites.length ? ["--sites", sites.join(",")] : []),
       ...(v.wait !== undefined ? ["--wait", v.wait] : []),
@@ -1692,12 +1717,17 @@ async function cmdMcp({ v }: Parsed): Promise<number> {
     const launch = pinned
       ? { command: pinned.command, args: [...pinned.args, ...flags], env: { ...pinned.env, ...here.env } }
       : here;
-    process.stdout.write(`${printConfig(launch)}\n`);
+    process.stdout.write(`${printConfig(launch, v.prod ? "anysite-connect" : "anysite-builder")}\n`);
     return 0;
   }
-  if (v.pin) throw new Fail("--pin goes with --print-config", "api-anything mcp --print-config --pin");
+  if (v.pin) throw new Fail("--pin goes with --print-config", "tool-anysite mcp --print-config --pin");
   const { serveStdio } = await load(import("./mcp.js"));
-  await serveStdio({ allowWrites: v["allow-writes"], sites, ...(waitMs !== undefined ? { waitMs } : {}) });
+  await serveStdio({
+    allowWrites: v["allow-writes"],
+    prod: v.prod,
+    sites,
+    ...(waitMs !== undefined ? { waitMs } : {}),
+  });
   return -1; // keep serving
 }
 
@@ -1705,12 +1735,12 @@ async function cmdServe({ v }: Parsed): Promise<number> {
   const { DEFAULT_PORT, guardProcess, isLoopback, MAX_CONCURRENT, originOf, serve, serveToken } = await load(
     import("./serve.js"),
   );
-  if (v["no-learn"]) (await load(import("./mcp-learn.js"))).learnTool.enabled = false;
+  if (v["no-learn"] || v.prod) (await load(import("./mcp-learn.js"))).learnTool.enabled = false;
   const sites = (v.sites ?? "")
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
-  for (const s of sites) if (!loadSite(s)) throw new Fail(`no site "${s}"`, "api-anything sites lists them");
+  for (const s of sites) if (!loadSite(s)) throw new Fail(`no site "${s}"`, "tool-anysite sites lists them");
   const host = v.host ?? "127.0.0.1";
   const port = v.port === undefined ? DEFAULT_PORT : Number(v.port);
   if (!Number.isInteger(port) || port < 0 || port > 65535)
@@ -1740,6 +1770,7 @@ async function cmdServe({ v }: Parsed): Promise<number> {
     host,
     port,
     allowWrites: v["allow-writes"],
+    prod: v.prod,
     sites,
     cors,
     token,
@@ -1750,6 +1781,7 @@ async function cmdServe({ v }: Parsed): Promise<number> {
   const url = v["public-url"] ? new URL(v["public-url"]).origin : served.url;
   out({
     ok: true,
+    name: v.prod ? "anysite-connect" : "anysite-builder",
     version: VERSION,
     url,
     mcp: `${url}/mcp`,
@@ -1758,11 +1790,11 @@ async function cmdServe({ v }: Parsed): Promise<number> {
   });
   if (!isLoopback(host))
     process.stderr.write(
-      `api-anything serve: listening on ${host}, not loopback: anyone who reaches this address and has the token can use your signed-in sessions\n`,
+      `tool-anysite serve: listening on ${host}, not loopback: anyone who reaches this address and has the token can use your signed-in sessions\n`,
     );
   if (process.stderr.isTTY)
     process.stderr.write(
-      `api-anything serve: send Authorization: Bearer <token>; the token is ${file ? `in ${file}` : "API_ANYTHING_TOKEN"}\n`,
+      `tool-anysite serve: send Authorization: Bearer <token>; the token is ${file ? `in ${file}` : "API_ANYTHING_TOKEN"}\n`,
     );
   const [{ settle }, { closeBrowser }] = await Promise.all([import("./report.js"), import("./browser.js")]);
   let stopping = false;
@@ -1875,15 +1907,17 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
   export: { run: cmdExport, flags: ["out", "keep-examples", "force", "strict-scan"] },
   promote: { run: cmdPromote, flags: ["keep-examples", "force", "strict-scan"] },
   "pack-skill": { run: cmdPackSkill, flags: ["name", "out", "dir", "sites", "keep-examples", "force"] },
+  "pack-mcp": { run: cmdPackMcp, flags: ["name", "out", "dir", "sites", "keep-examples", "force"] },
   context: { run: cmdContext, flags: ["budget", "site"] },
   search: { run: cmdSearch, flags: [] },
   interface: { run: cmdInterface, flags: [] },
   pull: { run: cmdPull, flags: [] },
   publish: { run: cmdPublish, flags: ["yes", "strict-scan"] },
-  mcp: { run: cmdMcp, flags: ["allow-writes", "sites", "wait", "print-config", "no-learn", "pin"] },
+  mcp: { run: cmdMcp, flags: ["prod", "allow-writes", "sites", "wait", "print-config", "no-learn", "pin"] },
   serve: {
     run: cmdServe,
     flags: [
+      "prod",
       "host",
       "port",
       "allow-writes",
@@ -1956,14 +1990,14 @@ async function run(argv: string[]): Promise<number> {
   }
   const extra = Object.keys(v).filter((k) => !c.flags.includes(k as Flag));
   if (extra.length)
-    throw new Fail(`${cmd} does not take --${extra.join(", --")}`, `api-anything ${cmd} --help lists its flags`);
+    throw new Fail(`${cmd} does not take --${extra.join(", --")}`, `tool-anysite ${cmd} --help lists its flags`);
   command = cmd;
   // setup installs the skill itself, and says so in its summary
   if (cmd !== "setup")
     for (const r of refreshSkills())
       if (r.skill === "updated")
         process.stderr.write(
-          `api-anything: updated the skill at ${r.skillDir}${r.skillBackup ? ` (the old copy is in ${r.skillBackup})` : ""}\n`,
+          `tool-anysite: updated the skill at ${r.skillDir}${r.skillBackup ? ` (the old copy is in ${r.skillBackup})` : ""}\n`,
         );
   return c.run({ v, pos, steps: stepsOf(v.steps) });
 }
@@ -2018,7 +2052,7 @@ export async function main(argv: string[], cliEntry: string): Promise<void> {
         ? m.PROFILE_HINT
         : m && e instanceof m.LocalOnlyError
           ? m.localOnlyOff()
-          : `api-anything ${argv[0] ?? ""} --help`.replace(/\s+/g, " "));
+          : `tool-anysite ${argv[0] ?? ""} --help`.replace(/\s+/g, " "));
     process.stderr.write(`next: ${next}\n`);
     process.exitCode = 1;
   }

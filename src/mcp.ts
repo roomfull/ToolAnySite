@@ -198,8 +198,8 @@ export function mcpNext(next: string): string {
     .replace(/api-anything add creates one/, "a new site is added with the CLI")
     .replace(/allow a higher tier \(--max-tier (\d)\)/, "call again with maxTier $1");
   return /\bapi-anything (heal|add|capture|verify|export|publish|setup)\b/.test(out)
-    ? `${out} (api-anything is a CLI: run it in your shell, as npx -y api-anything when the command is not installed; with no shell, ask the user)`
-    : out;
+    ? `${out.replace(/\bapi-anything\b/g, "tool-anysite")} (tool-anysite is the CLI: run node dist/cli.js in your shell; with no shell, ask the user)`
+    : out.replace(/\bapi-anything\b/g, "tool-anysite");
 }
 
 /** A tool and its arguments: the step `nextCall` names over MCP. */
@@ -606,6 +606,8 @@ const WRITE_NOTE = "do not send the write again: it may be on its way to the sit
 
 export interface ServerOptions {
   allowWrites?: boolean;
+  /** production query-only connector mode ("anysite-connect"): hides browser login & learn_site */
+  prod?: boolean;
   /** sites whose operations are each also a tool of their own */
   sites?: string[];
   /** how long a tool call runs before it answers with a job, and how long get_job waits */
@@ -658,6 +660,7 @@ const NO_EXTRA = { signal: new AbortController().signal, requestId: 0 } as never
 
 export function createToolset({
   allowWrites = false,
+  prod = false,
   sites = [],
   waitMs = WAIT_MS,
   run = {},
@@ -676,22 +679,24 @@ export function createToolset({
     return "result" in r ? r.result : pending(r.job);
   };
 
-  // Without naming the sites up front, an agent asked "what does Goodreads rate X?" reaches for web search.
-  // The rest is the skill's core in brief, for clients that load no skill (Claude Desktop) and pay for it
-  // in every session.
+  const serverName = prod ? "anysite-connect" : "anysite-builder";
+  const installedSites = listSites();
+  const sitesText = installedSites.length ? installedSites.join(", ") : "(none yet)";
   const server = new McpServer(
-    { name: "tool-anysite", version: VERSION },
+    { name: serverName, version: VERSION },
     {
-      instructions:
-        `Calls these websites' own data requests directly, usually over plain HTTP: ${listSites().join(", ")}. ` +
-        "When the user wants data from one of them, prefer list_operations then call_operation over web search or a browser. " +
-        "When the user names a task rather than a site, find_context ranks these sites' operations for it in one call. " +
-        "For any other website, find_sites first: someone may have shared it, and list_operations then fetches it. " +
-        "When nothing fits, learn_site learns it in one call: the page URL with {param} placeholders, the user's values, and two other public values you choose. " +
-        "Check a match's domain is the site the user means, and that data answers what they asked. " +
-        "On a failure, follow next at most once, then stop and report class, reason and next. " +
-        "Send a write only when the user asked for that exact action, and never ask for a password. " +
-        UNTRUSTED_NOTE,
+      instructions: prod
+        ? `AnySite Connect (${serverName}): calls connected websites' own data requests directly over plain HTTP without launching a browser. Connected sites: ${sitesText}. ` +
+          "When the user wants data from one of them, call list_operations first to check parameter schemas, then call_operation (use view.fields to trim columns) or call_batch for multi-site queries. " +
+          "When the user names a task rather than a site, call find_context or find_sites first. " +
+          "On a failure, follow next at most once, then stop and report class, reason and next. " +
+          UNTRUSTED_NOTE
+        : `AnySite Builder (${serverName}): calls connected websites' own data requests over plain HTTP and learns new intranet/public websites via real browser traffic diffing. Connected sites: ${sitesText}. ` +
+          "When the user wants data from a connected site, prefer list_operations then call_operation (or call_batch across sites) over a browser. " +
+          "When a site returns class 'auth', call login (defaults to opening a persistent browser window for SSO). " +
+          "When a site is not yet connected, learn_site learns a read operation in one call with {param} URL placeholders and three example argument sets. " +
+          "Send a write only when the user asked for that exact action, and never ask for a password. " +
+          UNTRUSTED_NOTE,
     },
   );
 
@@ -776,7 +781,7 @@ export function createToolset({
   server.registerTool(
     "list_sites",
     {
-      description: "List the websites api-anything can call, with how many operations each has.",
+      description: "List the websites connected in AnySite, with how many operations each has.",
       // no outputSchema: the answer is a list, sent as text only, and a client requires an object with one
       annotations: LOCAL_HINTS,
     },
@@ -1165,8 +1170,9 @@ export function createToolset({
       }),
   );
 
-  server.registerTool(
-    "login",
+  if (!prod)
+    server.registerTool(
+      "login",
     {
       description:
         "Sign in to an intranet or web site so its operations work; use after a call returns class 'auth'. Defaults to mode 'window': opens a visible persistent browser window for the user to sign in (unified SSO / 2FA / captcha) and close the window when done. Mode 'import' refreshes from an already-imported browser profile. A window still open after about 25 s answers class pending with a job (get_job); a second login for the site meanwhile returns the same job, and the window closes by itself after 10 minutes.",
@@ -1287,10 +1293,10 @@ export function createToolset({
 
   server.registerResource(
     "sites",
-    "api-anything://sites",
+    "anysite://sites",
     {
-      title: "api-anything sites",
-      description: "Every installed site and how many operations it has, as list_sites returns them.",
+      title: `${serverName} sites`,
+      description: "Every connected site and how many operations it has, as list_sites returns them.",
       mimeType: "application/json",
     },
     async (uri) => asJson(uri, catalog()),
@@ -1298,15 +1304,15 @@ export function createToolset({
 
   server.registerResource(
     "site",
-    new ResourceTemplate("api-anything://site/{name}", { list: undefined }),
+    new ResourceTemplate("anysite://site/{name}", { list: undefined }),
     {
-      title: "A site's operations",
+      title: "A connected site's operations",
       description: "One site's operations, their params and the site's notes, as list_operations returns them.",
       mimeType: "application/json",
     },
     async (uri, { name }) => asJson(uri, siteCatalog(String(name))),
   );
-  registerLearn(server, { asJob });
+  if (!prod) registerLearn(server, { asJob });
   return {
     server,
     input(name, value) {

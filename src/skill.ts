@@ -23,9 +23,9 @@ import { fileURLToPath } from "node:url";
 import { home } from "./session.js";
 import { VERSION } from "./version.js";
 
-const NAME = "tool-anysite";
-const SOURCE = fileURLToPath(new URL("../skills/tool-anysite/", import.meta.url));
-const STAMP = ".tool-anysite.json";
+const NAME = "anysite-builder";
+const SOURCE = fileURLToPath(new URL("../skills/anysite-builder/", import.meta.url));
+const STAMP = ".anysite-builder.json";
 
 /** Where agents read user skills: Claude Code its own folder; Codex, Cursor, Gemini CLI and VS Code ~/.agents/skills. */
 export const skillDirs = {

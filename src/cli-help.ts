@@ -270,23 +270,31 @@ export const HELP: Readonly<Record<string, string>> = {
   Exports a locally learned site spec after stripping and scanning live credentials, and writes it
   directly into the repository's shared sites/<site>.json directory so teammates and MCP runtimes
   can call it immediately without re-learning.`,
-  "pack-skill": `tool-anysite pack-skill [--name intranet-library] [--out dist/intranet-library.zip] [--dir <folder>] [--sites a,b] [--force]
-  Packs all (or --sites selected) learned intranet sites into ONE self-contained, progressive-disclosure
-  Library Skill ZIP (<name>.zip) ready to upload directly into pfm_jiuwen Skill Center or drop into
-  JiuwenSwarm skills/. Contains:
-    - <name>/SKILL.md                     (compact O(1) master catalog & usage protocol)
-    - <name>/references/systems/<site>.md (per-system signature docs loaded on demand via read_file)
-    - <name>/references/specs/<site>.json (sanitized HTTP recipes, zero plaintext cookies)
-    - <name>/scripts/hub.py               (zero-dependency Python 3 Tier-1 HTTP & batch runner)`,
-  mcp: `tool-anysite mcp [--allow-writes] [--sites a,b] [--wait <duration>] [--print-config [--pin]] [--no-learn]
-  Serves list_sites, find_sites, list_operations, call_operation, call_batch, get_result, get_job, site_status, login and learn_site over
-  stdio MCP, and call_write_operation with --allow-writes. list_operations and call_operation pull a
-  shared site an agent asks for, with its reads only: its writes need a human's api-anything pull. Its
-  login only refreshes a session a human imported here. A call still running after about 25 s answers
-  class pending with a job, which get_job waits for. With sharing on, it reports how calls went; with
-  verification on too (setup --verify), an idle server checks a few new shared operations a day, over
-  plain HTTP with no cookies. learn_site
-  learns a read (as learn does); writes are learned here with add --write.
+  "pack-skill": `tool-anysite pack-skill [--dir dist/unpacked] [--out dist/anysite-connect.zip] [--name anysite-connect] [--force]
+  Packs ALL learned sites in sites/*.json into the SINGLE unified, progressive-disclosure production
+  connector Skill ZIP (default: dist/anysite-connect.zip) ready to upload to pfm_jiuwen Skill Center
+  or drop into JiuwenSwarm skills/. Never create one Skill per website: adding a 2nd or 100th site
+  simply adds one new book under references/systems/<site>.md inside the same anysite-connect Skill!
+    - anysite-connect/SKILL.md                     (compact O(1) master catalog & usage protocol)
+    - anysite-connect/references/systems/<site>.md (per-system signature docs loaded on demand via read_file)
+    - anysite-connect/references/specs/<site>.json (sanitized HTTP recipes, zero plaintext cookies)
+    - anysite-connect/scripts/hub.py               (zero-dependency Python 3 Tier-1 HTTP & batch runner)`,
+  "pack-mcp": `tool-anysite pack-mcp [--dir dist/unpacked] [--out dist/anysite-connect-mcp.zip] [--name anysite-connect] [--force]
+  Packs ALL learned sites in sites/*.json into a SINGLE standalone, zero-dependency, browserless
+  Production MCP Server package (default: dist/anysite-connect-mcp.zip) powered by Python 3 stdlib.
+  Runs out-of-the-box over both stdio MCP (compatible with pfm_jiuwen managed Python stdio MCP SSO
+  Cookie auto-forwarding and JiuwenSwarm) and Streamable HTTP (/mcp + /v1/* REST via --http):
+    - anysite-connect-mcp/server.py         (dual-protocol stdio + Streamable HTTP MCP server)
+    - anysite-connect-mcp/hub.py            (shared Tier-1 HTTP & concurrent batch execution kernel)
+    - anysite-connect-mcp/specs/<site>.json (sanitized HTTP recipes, zero plaintext cookies)
+    - anysite-connect-mcp/.mcp.json         (ready-to-use MCP configuration template)`,
+  mcp: `tool-anysite mcp [--prod] [--allow-writes] [--sites a,b] [--wait <duration>] [--print-config [--pin]] [--no-learn]
+  Serves AnySite MCP tools over stdio:
+    - Authoring mode (default, server name "anysite-builder"): includes login (default popup SSO window)
+      and learn_site (browser traffic diffing) alongside the fixed query meta-tools.
+    - Production mode (--prod, server name "anysite-connect"): pure query-only connector mode, automatically
+      hiding browser login and learn_site. (For standalone zero-dependency deployment, see pack-mcp.)
+  --prod          run as pure query-only "anysite-connect" production connector (hides login & learn_site)
   --sites a,b     also serve each operation of these sites as a tool of its own (goodreads__searchBooks),
                   with its args' JSON Schema: no list_operations step first. Costs tokens per op
   --wait          how long a call runs before it answers with a job, and how long get_job waits
@@ -295,9 +303,9 @@ export const HELP: Readonly<Record<string, string>> = {
   --print-config  print the command or config entry that adds this server to Claude Code, Codex,
                   Gemini CLI, VS Code, Cursor and Claude Desktop, with absolute paths and the other
                   flags given, instead of serving
-  --pin           with --print-config: the npx form pinned to this version (api-anything@<version>)
+  --pin           with --print-config: the npx form pinned to this version
   --no-learn      hide learn_site`,
-  serve: `api-anything serve [--host 127.0.0.1] [--port 8787] [--allow-writes] [--sites a,b] [--no-learn] [--cors <origin>]... [--public-url <url>] [--max-concurrent 8] [--wait <duration>] [--print-config]
+  serve: `tool-anysite serve [--prod] [--host 127.0.0.1] [--port 8787] [--allow-writes] [--sites a,b] [--no-learn] [--cors <origin>]... [--public-url <url>] [--max-concurrent 8] [--wait <duration>] [--print-config]
   Serves the MCP tools over HTTP, for clients that cannot start a process (n8n, Make, Zapier, Dify,
   Postman, a custom GPT, any HTTP client): MCP over Streamable HTTP at /mcp, JSON endpoints under /v1
   that answer as the library's call() does (data as records), and an OpenAPI 3.1 document at
@@ -382,11 +390,12 @@ export const usage = (version: string) =>
   tool-anysite capture <url> [--steps ...] [--example k=v] [--outline]
   tool-anysite add <site> <op> --trigger <url-template> --example k=v [--example2 k=v] [--pick a,b]
   tool-anysite verify [site ...] | promote <site> | export <site>
-  tool-anysite pack-skill [--name intranet-library] [--out dist/intranet-library.zip] [--dir <folder>]
+  tool-anysite pack-skill [--dir dist/unpacked] (exports ALL sites/*.json into ONE anysite-connect.zip Skill)
+  tool-anysite pack-mcp [--dir dist/unpacked]   (exports ALL sites/*.json into ONE anysite-connect-mcp.zip MCP)
   tool-anysite call <site> <op> [k=v ...] [--fields a,b] [--max-tier 1] [--allow-writes]
   tool-anysite batch [--input <file> | -] [--concurrency 1..4] [--max-tier 1]
   tool-anysite sites | ops <site> [--schema] | context "<query>" | status [site] | heal <site> <op>
-  tool-anysite mcp [--allow-writes] [--sites a,b] [--no-learn] [--print-config]
-  tool-anysite serve [--host 127.0.0.1] [--port 8787] [--allow-writes] [--cors <origin>]
+  tool-anysite mcp [--prod] [--allow-writes] [--sites a,b] [--no-learn] [--print-config]
+  tool-anysite serve [--prod] [--host 127.0.0.1] [--port 8787] [--allow-writes] [--cors <origin>]
 
-tool-anysite <command> --help for details. Pure local-only intranet mode is enabled by default.`;
+tool-anysite <command> --help for details. Pure local-only mode is enabled by default.`;

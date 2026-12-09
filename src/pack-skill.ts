@@ -1,10 +1,10 @@
 /**
- * Export all (or selected) learned intranet site specs into one self-contained,
- * layered "Library Skill" directory and standard POSIX-path `.zip` archive ready to
- * upload directly into `pfm_jiuwen` (Skill Center) or drop into `JiuwenSwarm` (`skills/`).
+ * Export all learned site specs into the single unified, layered "anysite-connect"
+ * Skill directory and standard POSIX-path `.zip` archive ready to upload directly into
+ * `pfm_jiuwen` (Skill Center) or drop into `JiuwenSwarm` (`skills/`).
  *
- * Generated package structure inside `<skillName>.zip`:
- *   <skillName>/
+ * Generated package structure inside `anysite-connect.zip`:
+ *   anysite-connect/
  *     ├── SKILL.md                        # Compact O(1) master catalog & invocation rules
  *     ├── references/
  *     │   ├── catalog.json                # Machine-readable site & op index
@@ -24,8 +24,10 @@ import { exportSite, listSites, siteNotes } from "./store.js";
 
 const HUB_TEMPLATE_PATH = fileURLToPath(new URL("../scripts/hub-template.py", import.meta.url));
 
+export const DEFAULT_CONNECT_SKILL_NAME = "anysite-connect";
+
 export interface PackSkillOptions {
-  /** Skill directory & frontmatter name (default: "intranet-library") */
+  /** Skill directory & frontmatter name (default: "anysite-connect") */
   name?: string;
   /** Output .zip file path (default: "dist/<name>.zip") */
   outZip?: string;
@@ -209,29 +211,29 @@ function renderMasterSkillMd(skillName: string, sites: Site[]): string {
         .join("\n")
     : "| *(暂无已收录站点)* | - | 0 | 请先在 ToolAnySite 工程中学习并 promote 站点后重新打包 | - |";
 
-  const siteNamesHint = sites.length ? sites.map((s) => s.name).join("、") : "内网各 Web 系统";
+  const siteNamesHint = sites.length ? sites.map((s) => s.name).join("、") : "已接入各内外部 Web 系统";
 
   return `---
 name: ${skillName}
-description: 内网网页系统统一接口图书馆（目前已收录：${siteNamesHint}）。通过纯 HTTP 秒级直调已扒取的内网系统底层接口并支持跨系统并发批量取数，无需启动 Playwright 浏览器。凡涉及上述内网系统的数据查询、跨系统信息核对或被其他业务 Skill 联合调用时激活；默认优先以简洁正文或表格卡片呈现结果。
+description: AnySite 网站数据连接器（目前已连接网站：${siteNamesHint}）。通过纯 HTTP 秒级直调各内网业务系统与外部网站底层数据接口，支持单站查询与跨网站并发批量取数，无需启动 Playwright 浏览器。凡涉及上述已连接网站的实时数据查询、跨系统信息核对或被其他业务 Skill 联合调用时激活；默认优先以简洁正文或表格卡片呈现结果。
 ---
 
-# 内网系统接口图书馆（${skillName}）
+# AnySite 网站数据连接器（${skillName}）
 
 ## 描述
 
-本 Skill 是由 \`ToolAnySite\` 导出的**分层渐进式内网接口大图书馆**。
-- **零上下文膨胀**：本页仅保留系统级总目录；每个系统的详细接口参数存放在 \`references/systems/<site>.md\` 中，**仅在需要调用对应系统时才通过 \`read_file\` 按需读取该系统的手册**。
-- **纯 HTTP 秒级执行 & 自动携带当前用户统一 SSO 登录态**：所有请求统一通过 \`scripts/hub.py\` 发送纯 HTTP 请求（无浏览器开销）。在 \`pfm_jiuwen\` 中自动复用平台注入的请求级域名 SSO Cookie，并支持将列表结果自动输出为前端可翻页表格卡片；在 \`JiuwenSwarm\` 或命令行中同样可直接运行 \`python scripts/hub.py\`。
+本 Skill 是由 \`ToolAnySite\` 导出的**分层防膨胀网站数据总连接器**（同时支持企业内网 Web 系统与外部公网网站）。
+- **零上下文膨胀**：本页仅保留已连接网站总目录；每个网站的详细接口参数存放在 \`references/systems/<site>.md\` 中，**仅在需要查询对应网站时才通过 \`read_file\` 按需读取该网站的手册**。
+- **纯 HTTP 秒级执行 & 自动携带请求级 SSO 登录态**：所有请求统一通过 \`scripts/hub.py\` 发送纯 HTTP 请求（无浏览器开销）。在 \`pfm_jiuwen\` 中自动复用平台注入的请求级域名 SSO Cookie，并支持将列表结果自动输出为前端可翻页表格卡片；在 \`JiuwenSwarm\` 或命令行中同样可直接运行 \`python scripts/hub.py\`。
 
 ## 目标
 
-1. 在不启动浏览器的前提下，通过纯 HTTP 毫秒级完成单系统查询或多系统（\`batch\`）并发组合取数。
-2. 与上层业务编排 Skill 同回合协同：业务 Skill 负责业务规则判断，本 Skill 提供确定性的跨系统结构化 JSON 数据。
+1. 在不启动浏览器的前提下，通过纯 HTTP 毫秒级完成单网站查询或多网站（\`batch\`）并发组合取数。
+2. 与上层业务编排 Skill 同回合协同：业务 Skill 负责业务规则判断，\`${skillName}\` 提供确定性的跨网站结构化 JSON 数据。
 
-## 已收录内网系统总目录
+## 已连接网站总目录
 
-| 系统代号 (\`site\`) | 基础域名 | 接口数 | 简介 | 按需查阅手册 (\`read_file\`) |
+| 网站代号 (\`site\`) | 基础域名 | 接口数 | 简介 | 按需查阅手册 (\`read_file\`) |
 | :--- | :--- | :--- | :--- | :--- |
 ${siteRows}
 
@@ -286,8 +288,26 @@ ${siteRows}
 }
 
 export function packLibrarySkill(opts: PackSkillOptions = {}): PackedSkillSummary {
-  const skillName = safeName(opts.name ?? "intranet-library");
-  const requestedSites = opts.sites?.length ? opts.sites.map(safeName) : listSites();
+  const skillName = safeName(opts.name ?? DEFAULT_CONNECT_SKILL_NAME);
+  const allSites = listSites();
+
+  if (!opts.force) {
+    if (opts.sites?.length) {
+      throw new Error(
+        `refusing partial --sites export: ToolAnySite enforces ONE unified connector Skill ("${DEFAULT_CONNECT_SKILL_NAME}") containing ALL learned sites (${allSites.join(", ") || "none"}) to prevent per-site Skill bloat. Run "node dist/cli.js pack-skill" without --sites (pass --force only for isolated debugging).`,
+      );
+    }
+    const matchedSite = allSites.find(
+      (s) => skillName === s || skillName === `${s}-skill` || skillName.startsWith(`${s}-`),
+    );
+    if (skillName !== DEFAULT_CONNECT_SKILL_NAME && matchedSite) {
+      throw new Error(
+        `refusing per-site Skill name "${skillName}" (matches site "${matchedSite}"): ToolAnySite enforces ONE unified connector Skill ("${DEFAULT_CONNECT_SKILL_NAME}") across all websites, never one Skill per website. Run "node dist/cli.js pack-skill" without --name so all sites in sites/*.json merge into dist/${DEFAULT_CONNECT_SKILL_NAME}.zip.`,
+      );
+    }
+  }
+
+  const requestedSites = opts.sites?.length ? opts.sites.map(safeName) : allSites;
   const keepExamples = opts.keepExamples !== false;
 
   const exportedSites: Site[] = [];

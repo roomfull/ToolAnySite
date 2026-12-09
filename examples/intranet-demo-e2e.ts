@@ -353,26 +353,26 @@ async function run() {
     assert.equal(batchReply.results[1]?.tier, 1);
     console.log(`   Cross-system call_batch (MES + ERP) succeeded in ${batchMs}ms over plain HTTP Tier 1!`);
 
-    console.log("7. Exporting self-contained Library Skill ZIP (pack-skill) & testing scripts/hub.py runtime...");
+    console.log("7. Exporting self-contained anysite-connect Skill ZIP (pack-skill) & testing scripts/hub.py runtime...");
     const { packLibrarySkill } = await import("../src/pack-skill.js");
-    const outZip = join(tempRoot, "intranet-library.zip");
+    const outZip = join(tempRoot, "anysite-connect.zip");
     const unpackRoot = join(tempRoot, "unpacked");
     const packed = packLibrarySkill({
-      name: "intranet-library",
       outZip,
       outDir: unpackRoot,
     });
     assert.equal(packed.ok, true);
+    assert.equal(packed.skillName, "anysite-connect");
     assert.equal(packed.siteCount, 2);
     assert.equal(existsSync(outZip), true, "Exported Skill ZIP must exist");
     const zipRaw = readFileSync(outZip);
     assert.equal(zipRaw.includes(Buffer.from(SSO_COOKIE_SECRET)), false, "ZIP archive must contain zero plaintext SSO secrets");
-    console.log(`   Packed intranet-library.zip (${packed.zipBytes} bytes, ${packed.siteCount} sites, ${packed.operationCount} ops)`);
+    console.log(`   Packed anysite-connect.zip (${packed.zipBytes} bytes, ${packed.siteCount} sites, ${packed.operationCount} ops)`);
 
     // Simulate pfm_jiuwen `run_skill_script` execution: JSON via stdin + PFM_TOOL_CONTEXT_AUTH_ORIGIN_HEADERS + PFM_SKILL_ARTIFACT_DIR
     const artifactDir = join(tempRoot, "pfm-artifacts");
     mkdirSync(artifactDir, { recursive: true });
-    const hubPy = join(unpackRoot, "intranet-library", "scripts", "hub.py");
+    const hubPy = join(unpackRoot, "anysite-connect", "scripts", "hub.py");
     const originAuthEnv = JSON.stringify({
       [baseUrl]: { Cookie: `${SSO_COOKIE_NAME}=${SSO_COOKIE_SECRET}` },
     });
@@ -424,7 +424,106 @@ async function run() {
     );
     const pyBatchRes = JSON.parse(pyBatchStdout) as { ok: boolean; results: Array<{ id: string; ok: boolean }> };
     assert.equal(pyBatchRes.ok, true, `Exported Skill scripts/hub.py batch call failed: ${pyBatchStdout}`);
-    console.log("   Verified exported Skill ZIP scripts/hub.py (pfm_jiuwen stdin JSON + origin SSO Cookie + table result.json + batch)!");
+    console.log("   Verified exported anysite-connect.zip scripts/hub.py (pfm_jiuwen stdin JSON + origin SSO Cookie + table result.json + batch)!");
+
+    console.log("8. Exporting standalone Production MCP Server (pack-mcp) & verifying stdio JSON-RPC handshake + _pfmAuthContext...");
+    // Also check Node MCP `--prod` hides authoring tools (`login` & `learn_site`)
+    const prodToolset = createToolset({ prod: true });
+    const prodNodeTools = await listMcpToolNames(prodToolset.server);
+    assert.equal(prodNodeTools.includes("learn_site"), false, "Node MCP --prod must hide learn_site");
+    assert.equal(prodNodeTools.includes("login"), false, "Node MCP --prod must hide browser login");
+
+    const { packProductionMcp } = await import("../src/pack-mcp.js");
+    const outMcpZip = join(tempRoot, "anysite-connect-mcp.zip");
+    const packedMcp = packProductionMcp({
+      outZip: outMcpZip,
+      outDir: unpackRoot,
+    });
+    assert.equal(packedMcp.ok, true);
+    assert.equal(packedMcp.mcpServerName, "anysite-connect");
+    assert.equal(packedMcp.siteCount, 2);
+    const mcpZipRaw = readFileSync(outMcpZip);
+    assert.equal(mcpZipRaw.includes(Buffer.from(SSO_COOKIE_SECRET)), false, "MCP ZIP must contain zero plaintext SSO secrets");
+    console.log(`   Packed anysite-connect-mcp.zip (${packedMcp.zipBytes} bytes, ${packedMcp.siteCount} sites, ${packedMcp.operationCount} ops)`);
+
+    const mcpServerPy = join(unpackRoot, "anysite-connect-mcp", "server.py");
+    const mcpRpcInput =
+      [
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "e2e", version: "1.0" } },
+        }),
+        JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized", params: {} }),
+        JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }),
+        // Pass auth ONLY via internal _pfmAuthContext (without PFM_TOOL_CONTEXT_AUTH_ORIGIN_HEADERS env) to prove request-scoped extraction & stripping!
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 3,
+          method: "tools/call",
+          params: {
+            name: "call_operation",
+            arguments: {
+              site: "mes-demo",
+              op: "queryOrders",
+              args: { line: "A1" },
+              fields: ["orderId", "qty"],
+              _pfmAuthContext: {
+                originHeaders: {
+                  [baseUrl]: { Cookie: `${SSO_COOKIE_NAME}=${SSO_COOKIE_SECRET}` },
+                },
+              },
+            },
+          },
+        }),
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 4,
+          method: "tools/call",
+          params: {
+            name: "call_batch",
+            arguments: {
+              items: [
+                { id: "m1", site: "mes-demo", op: "queryOrders", args: { line: "B2" } },
+                { id: "e1", site: "erp-demo", op: "getStock", args: { sku: "OpticalModule-800G" } },
+              ],
+              _pfmAuthContext: {
+                originHeaders: {
+                  [baseUrl]: { Cookie: `${SSO_COOKIE_NAME}=${SSO_COOKIE_SECRET}` },
+                },
+              },
+            },
+          },
+        }),
+      ].join("\n") + "\n";
+
+    const mcpStdout = await runPythonWithStdin(
+      pyCmd,
+      mcpServerPy,
+      mcpRpcInput,
+      {
+        ...process.env,
+        PYTHONUTF8: "1",
+        NO_PROXY: "127.0.0.1,localhost",
+        no_proxy: "127.0.0.1,localhost",
+      },
+    );
+    const rpcLines = mcpStdout
+      .trim()
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as { id: number; result?: Record<string, unknown> });
+    assert.equal(rpcLines.length, 4, `Expected 4 JSON-RPC responses (notification produces none), got: ${mcpStdout}`);
+    assert.equal((rpcLines[0]?.result?.serverInfo as { name: string })?.name, "anysite-connect");
+    const mcpTools = ((rpcLines[1]?.result?.tools as Array<{ name: string }>) ?? []).map((t) => t.name).sort();
+    assert.deepEqual(mcpTools, ["call_batch", "call_operation", "find_sites", "list_operations", "list_sites"]);
+    const mcpCallOut = rpcLines[2]?.result?.structuredContent as { ok: boolean; data: unknown };
+    assert.equal(mcpCallOut.ok, true, `Python MCP call_operation failed: ${JSON.stringify(rpcLines[2])}`);
+    assert.deepEqual(mcpCallOut.data, [{ orderId: "MO-2026-101", qty: 1200 }]);
+    const mcpBatchOut = rpcLines[3]?.result?.structuredContent as { ok: boolean; results: Array<{ ok: boolean }> };
+    assert.equal(mcpBatchOut.ok, true, `Python MCP call_batch failed: ${JSON.stringify(rpcLines[3])}`);
+    console.log("   Verified standalone anysite-connect-mcp server.py (stdio JSON-RPC + fixed 5 tools + _pfmAuthContext + call_batch)!");
 
     console.log("\nALL E2E INTRANET CHECKS PASSED!");
   } finally {
